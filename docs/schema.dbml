@@ -1,0 +1,92 @@
+Project library_management_system {
+  database_type: 'SQLite'
+  Note: 'COMP337 Database Management Systems Term Project - 8-Table 3NF Library Management System'
+}
+
+Table authors {
+  author_id integer [pk, increment]
+  first_name text [not null]
+  last_name text [not null]
+  nationality text
+  birth_year integer [note: 'CHECK (birth_year IS NULL OR (birth_year >= 1000 AND birth_year <= 2100))']
+}
+
+Table categories {
+  category_id integer [pk, increment]
+  category_name text [not null, unique]
+  description text
+}
+
+Table books {
+  book_id integer [pk, increment]
+  isbn text [not null, unique]
+  title text [not null]
+  author_id integer [not null]
+  category_id integer [not null]
+  publisher text [not null, default: 'Academic Press']
+  publication_year integer [note: 'CHECK (publication_year >= 1450 AND publication_year <= 2100)']
+  shelf_location text [not null, default: 'CS-A1']
+  total_copies integer [not null, note: 'CHECK (total_copies >= 1)']
+  available_copies integer [not null, note: 'CHECK (available_copies >= 0 AND available_copies <= total_copies)']
+}
+
+Table members {
+  member_id integer [pk, increment]
+  first_name text [not null]
+  last_name text [not null]
+  email text [not null, unique]
+  phone text
+  membership_tier text [not null, default: 'Student', note: "CHECK (membership_tier IN ('Student', 'Faculty', 'Researcher'))"]
+  membership_date text [not null, default: `CURRENT_DATE`]
+  status text [not null, default: 'Active', note: "CHECK (status IN ('Active', 'Suspended'))"]
+}
+
+Table staff {
+  staff_id integer [pk, increment]
+  first_name text [not null]
+  last_name text [not null]
+  email text [not null, unique]
+  role text [not null, note: "CHECK (role IN ('Head Librarian', 'Circulation Officer', 'Cataloging Specialist', 'Archivist'))"]
+  hire_date text [not null, default: `CURRENT_DATE`]
+}
+
+Table loans {
+  loan_id integer [pk, increment]
+  book_id integer [not null]
+  member_id integer [not null]
+  staff_id integer [not null]
+  loan_date text [not null, default: `CURRENT_DATE`]
+  due_date text [not null, note: 'CHECK (due_date >= loan_date)']
+  return_date text [note: 'CHECK (return_date IS NULL OR return_date >= loan_date)']
+  status text [not null, default: 'Borrowed', note: "CHECK (status IN ('Borrowed', 'Returned', 'Overdue'))"]
+}
+
+Table reservations {
+  reservation_id integer [pk, increment]
+  book_id integer [not null]
+  member_id integer [not null]
+  reservation_date text [not null, default: `CURRENT_DATE`]
+  expiry_date text [not null, note: 'CHECK (expiry_date >= reservation_date)']
+  status text [not null, default: 'Active', note: "CHECK (status IN ('Active', 'Fulfilled', 'Cancelled', 'Expired'))"]
+}
+
+Table fines {
+  fine_id integer [pk, increment]
+  loan_id integer [not null, unique]
+  member_id integer [not null]
+  amount real [not null, note: 'CHECK (amount > 0)']
+  issued_date text [not null, default: `CURRENT_DATE`]
+  paid_date text [note: 'CHECK (paid_date IS NULL OR paid_date >= issued_date)']
+  status text [not null, default: 'Unpaid', note: "CHECK (status IN ('Unpaid', 'Paid', 'Waived'))"]
+}
+
+// Foreign Key Relationships
+Ref: books.author_id > authors.author_id [delete: restrict, update: cascade]
+Ref: books.category_id > categories.category_id [delete: restrict, update: cascade]
+Ref: loans.book_id > books.book_id [delete: restrict, update: cascade]
+Ref: loans.member_id > members.member_id [delete: restrict, update: cascade]
+Ref: loans.staff_id > staff.staff_id [delete: restrict, update: cascade]
+Ref: reservations.book_id > books.book_id [delete: cascade, update: cascade]
+Ref: reservations.member_id > members.member_id [delete: restrict, update: cascade]
+Ref: fines.loan_id - loans.loan_id [delete: cascade, update: cascade]
+Ref: fines.member_id > members.member_id [delete: restrict, update: cascade]
