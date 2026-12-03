@@ -1,86 +1,240 @@
--- ============================================================================
--- COMP337 Database Management Systems - Term Project (Part 1)
--- Comprehensive Library Management System - Rich Seed Data for All 8 Tables
--- ============================================================================
+-- COMP337 Kütüphane Yönetim Sistemi - Zenginleştirilmiş Örnek Veriler (204 Kayıt: TR / EN / DE)
 
 PRAGMA foreign_keys = ON;
 
--- 1. Seed Authors (8 Authors)
+-- 1. Yazar kayıtları (30 Yazar: Türk, İngiliz/Amerikan ve Alman)
 INSERT INTO authors (first_name, last_name, nationality, birth_year) VALUES
-    ('Abraham',  'Silberschatz', 'American', 1952),
-    ('Robert',   'Martin',       'American', 1952),
-    ('Martin',   'Kleppmann',    'German',   1983),
-    ('Thomas',   'Cormen',       'American', 1956),
-    ('Frank',    'Herbert',      'American', 1920),
-    ('George',   'Orwell',       'British',  1903),
-    ('Yuval',    'Harari',       'Israeli',  1976),
-    ('Andrew',   'Hunt',         'American', 1964);
+    ('Abraham',     'Silberschatz', 'American', 1952),
+    ('Robert',      'Martin',       'American', 1952),
+    ('Martin',      'Kleppmann',    'German',   1983),
+    ('Thomas',      'Cormen',       'American', 1956),
+    ('Frank',       'Herbert',      'American', 1920),
+    ('George',      'Orwell',       'British',  1903),
+    ('Yuval',       'Harari',       'Israeli',  1976),
+    ('Andrew',      'Hunt',         'American', 1964),
+    ('Sabahattin',  'Ali',          'Turkish',  1907),
+    ('Orhan',       'Pamuk',        'Turkish',  1952),
+    ('Yaşar',       'Kemal',        'Turkish',  1923),
+    ('Oğuz',        'Atay',         'Turkish',  1934),
+    ('Ahmet Hamdi', 'Tanpınar',     'Turkish',  1901),
+    ('Elif',        'Şafak',        'Turkish',  1971),
+    ('Zülfü',       'Livaneli',     'Turkish',  1946),
+    ('Peyami',      'Safa',         'Turkish',  1899),
+    ('Reşat Nuri',  'Güntekin',     'Turkish',  1889),
+    ('Halide Edib', 'Adıvar',       'Turkish',  1884),
+    ('Johann W.',   'von Goethe',   'German',   1749),
+    ('Franz',       'Kafka',        'German',   1883),
+    ('Hermann',     'Hesse',        'German',   1877),
+    ('Thomas',      'Mann',         'German',   1875),
+    ('Erich Maria', 'Remarque',     'German',   1898),
+    ('Patrick',     'Süskind',      'German',   1949),
+    ('Jane',        'Austen',       'British',  1775),
+    ('Agatha',      'Christie',     'British',  1890),
+    ('J.R.R.',      'Tolkien',      'British',  1892),
+    ('Isaac',       'Asimov',       'American', 1920),
+    ('Arthur Conan','Doyle',        'British',  1859),
+    ('Aldous',      'Huxley',       'British',  1894);
 
--- 2. Seed Categories (6 Categories)
+-- 2. Kategori kayıtları (10 Kategori)
 INSERT INTO categories (category_name, description) VALUES
-    ('Database & Distributed Systems', 'Relational theory, SQL, transaction processing, and distributed data systems'),
-    ('Software Engineering',           'Clean code, software architecture, design patterns, and agile practices'),
-    ('Algorithms & Theory',            'Data structures, computational complexity, and graph algorithms'),
-    ('Science Fiction',                'Speculative fiction, futuristic worlds, and classic space opera'),
-    ('Classic Literature',             'Timeless literary works, dystopian fiction, and historical classics'),
-    ('History & Philosophy',           'Human history, societal evolution, and cognitive revolutions');
+    ('Database Systems',     'Relational theory, SQL, transactions, and distributed data'),
+    ('Software Engineering', 'Clean code, software architecture, and design patterns'),
+    ('Algorithms & Theory',  'Data structures, complexity, and graph algorithms'),
+    ('Science Fiction',      'Speculative fiction and classic space opera'),
+    ('Classic Literature',   'Dystopian fiction and world literary classics'),
+    ('History & Philosophy', 'Human history and societal evolution'),
+    ('Türk Edebiyatı',       'Klasik ve çağdaş Türk romanları'),
+    ('German Literature',    'Classic and modern German-language literature'),
+    ('Mystery & Thriller',   'Detective fiction, suspense, and classic mysteries'),
+    ('Fantasy & Adventure',  'Epic fantasy worlds and timeless adventure tales');
 
--- 3. Seed Books (10 Books)
--- Note: available_copies = total_copies - active loans ('Borrowed' or 'Overdue')
+-- 3. Kitap kayıtları (45 Kitap: Türkçe, İngilizce ve Almanca eserler)
 INSERT INTO books (isbn, title, author_id, category_id, publisher, publication_year, shelf_location, total_copies, available_copies) VALUES
-    ('978-0078022159', 'Database System Concepts',                  1, 1, 'McGraw-Hill',       2019, 'CS-DB-01', 4, 3), -- 1 Borrowed (Loan #1)
-    ('978-0132350884', 'Clean Code: Agile Software Craftsmanship',  2, 2, 'Prentice Hall',     2008, 'CS-SE-01', 3, 2), -- 1 Overdue  (Loan #2)
-    ('978-1449373320', 'Designing Data-Intensive Applications',     3, 1, 'O''Reilly Media',   2017, 'CS-DB-02', 2, 0), -- 2 Borrowed (Loans #3, #8) -> 0 available (Great for Reservation tests!)
-    ('978-0262046305', 'Introduction to Algorithms (CLRS)',         4, 3, 'MIT Press',         2022, 'CS-AL-01', 4, 3), -- 1 Borrowed (Loan #6)
-    ('978-0441172719', 'Dune',                                      5, 4, 'Ace Books',         1965, 'FIC-SF-01', 5, 4), -- 1 Borrowed (Loan #9)
-    ('978-0451524935', '1984',                                      6, 5, 'Signet Classics',   1949, 'LIT-CL-01', 4, 4), -- 0 active   (Loan #4 Returned)
-    ('978-0062316097', 'Sapiens: A Brief History of Humankind',     7, 6, 'Harper',            2014, 'HIS-PH-01', 3, 2), -- 1 Overdue  (Loan #5)
-    ('978-0135957059', 'The Pragmatic Programmer',                  8, 2, 'Addison-Wesley',    2019, 'CS-SE-02', 3, 3), -- 0 active   (Loan #7 Returned)
-    ('978-1119800361', 'Operating System Concepts',                 1, 1, 'Wiley',             2021, 'CS-OS-01', 2, 2), -- 0 active
-    ('978-0451526342', 'Animal Farm',                               6, 5, 'Signet Classics',   1945, 'LIT-CL-02', 3, 3); -- 0 active   (Loan #10 Returned)
+    ('978-0078022159', 'Database System Concepts',                 1,  1, 'McGraw-Hill',       2019, 'CS-DB-01', 4, 4),
+    ('978-0132350884', 'Clean Code: Agile Software Craftsmanship', 2,  2, 'Prentice Hall',     2008, 'CS-SE-01', 3, 3),
+    ('978-1449373320', 'Designing Data-Intensive Applications',    3,  1, 'O''Reilly Media',   2017, 'CS-DB-02', 2, 2),
+    ('978-0262046305', 'Introduction to Algorithms (CLRS)',        4,  3, 'MIT Press',         2022, 'CS-AL-01', 4, 4),
+    ('978-0441172719', 'Dune',                                     5,  4, 'Ace Books',         1965, 'FIC-SF-01', 5, 5),
+    ('978-0451524935', '1984',                                     6,  5, 'Signet Classics',   1949, 'LIT-CL-01', 4, 4),
+    ('978-0062316097', 'Sapiens: A Brief History of Humankind',    7,  6, 'Harper',            2014, 'HIS-PH-01', 3, 3),
+    ('978-0135957059', 'The Pragmatic Programmer',                 8,  2, 'Addison-Wesley',    2019, 'CS-SE-02', 3, 3),
+    ('978-1119800361', 'Operating System Concepts',                1,  1, 'Wiley',             2021, 'CS-OS-01', 2, 2),
+    ('978-0451526342', 'Animal Farm',                              6,  5, 'Signet Classics',   1945, 'LIT-CL-02', 3, 3),
+    ('978-9753638029', 'Kürk Mantolu Madonna',                     9,  7, 'Yapı Kredi',        1943, 'TR-ED-01', 6, 6),
+    ('978-9753638012', 'Kuyucaklı Yusuf',                          9,  7, 'Yapı Kredi',        1937, 'TR-ED-02', 4, 4),
+    ('978-9750826108', 'Masumiyet Müzesi',                        10,  7, 'Yapı Kredi',        2008, 'TR-ED-03', 5, 5),
+    ('978-9750826115', 'Kar',                                     10,  7, 'Yapı Kredi',        2002, 'TR-ED-04', 4, 4),
+    ('978-9750807145', 'İnce Memed',                              11,  7, 'Yapı Kredi',        1955, 'TR-ED-05', 5, 5),
+    ('978-9750807206', 'Ağrıdağı Efsanesi',                       11,  7, 'Yapı Kredi',        1970, 'TR-ED-06', 3, 3),
+    ('978-9754700114', 'Tutunamayanlar',                          12,  7, 'İletişim',          1972, 'TR-ED-07', 5, 5),
+    ('978-9754700121', 'Tehlikeli Oyunlar',                       12,  7, 'İletişim',          1973, 'TR-ED-08', 4, 4),
+    ('978-9759955762', 'Saatleri Ayarlama Enstitüsü',             13,  7, 'Dergâh',            1961, 'TR-ED-09', 5, 5),
+    ('978-9759955779', 'Huzur',                                   13,  7, 'Dergâh',            1949, 'TR-ED-10', 3, 3),
+    ('978-6051111070', 'Aşk',                                     14,  7, 'Doğan Kitap',       2009, 'TR-ED-11', 4, 4),
+    ('978-6050900286', 'Serenad',                                 15,  7, 'Doğan Kitap',       2011, 'TR-ED-12', 5, 5),
+    ('978-9754370485', 'Dokuzuncu Hariciye Koğuşu',               16,  7, 'Ötüken',            1930, 'TR-ED-13', 4, 4),
+    ('978-9751026507', 'Çalıkuşu',                                17,  7, 'İnkılâp',           1922, 'TR-ED-14', 5, 5),
+    ('978-9750738609', 'Ateşten Gömlek',                          18,  7, 'Can Yayınları',     1922, 'TR-ED-15', 4, 4),
+    ('978-3150000014', 'Faust',                                   19,  8, 'Reclam',            1808, 'DE-LT-01', 4, 4),
+    ('978-3150000670', 'Die Leiden des jungen Werthers',          19,  8, 'Reclam',            1774, 'DE-LT-02', 3, 3),
+    ('978-3596900121', 'Die Verwandlung',                         20,  8, 'Fischer',           1915, 'DE-LT-03', 5, 5),
+    ('978-3596900138', 'Der Prozess',                             20,  8, 'Fischer',           1925, 'DE-LT-04', 4, 4),
+    ('978-3518366820', 'Siddhartha',                              21,  8, 'Suhrkamp',          1922, 'DE-LT-05', 4, 4),
+    ('978-3518366752', 'Der Steppenwolf',                         21,  8, 'Suhrkamp',          1927, 'DE-LT-06', 3, 3),
+    ('978-3596294336', 'Der Zauberberg',                          22,  8, 'Fischer',           1924, 'DE-LT-07', 3, 3),
+    ('978-3596294312', 'Buddenbrooks',                            22,  8, 'Fischer',           1901, 'DE-LT-08', 3, 3),
+    ('978-3462027310', 'Im Westen nichts Neues',                  23,  8, 'Kiepenheuer',       1929, 'DE-LT-09', 4, 4),
+    ('978-3257228007', 'Das Parfum',                              24,  8, 'Diogenes',          1985, 'DE-LT-10', 4, 4),
+    ('978-0141439518', 'Pride and Prejudice',                     25,  5, 'Penguin Classics',  1813, 'EN-LT-01', 5, 5),
+    ('978-0141439587', 'Emma',                                    25,  5, 'Penguin Classics',  1815, 'EN-LT-02', 3, 3),
+    ('978-0062693662', 'Murder on the Orient Express',            26,  9, 'William Morrow',    1934, 'EN-MY-01', 4, 4),
+    ('978-0062073488', 'And Then There Were None',                26,  9, 'William Morrow',    1939, 'EN-MY-02', 4, 4),
+    ('978-0547928227', 'The Hobbit',                              27, 10, 'Mariner Books',     1937, 'EN-FN-01', 5, 5),
+    ('978-0547928210', 'The Fellowship of the Ring',              27, 10, 'Mariner Books',     1954, 'EN-FN-02', 4, 4),
+    ('978-0553293357', 'Foundation',                              28,  4, 'Bantam Spectra',    1951, 'FIC-SF-02', 4, 4),
+    ('978-0553382563', 'I, Robot',                                28,  4, 'Bantam Spectra',    1950, 'FIC-SF-03', 3, 3),
+    ('978-0140437867', 'The Hound of the Baskervilles',           29,  9, 'Penguin Classics',  1902, 'EN-MY-03', 3, 3),
+    ('978-0060850524', 'Brave New World',                         30,  5, 'Harper Perennial',  1932, 'LIT-CL-03', 4, 4);
 
--- 4. Seed Members (8 Members)
--- Member #8 (Hannah Abbott) has zero loans, reservations, or fines so she can be deleted cleanly.
-INSERT INTO members (first_name, last_name, email, phone, membership_tier, membership_date, status) VALUES
-    ('Alice',   'Johnson', 'alice.johnson@university.edu',  '+1-555-0101', 'Student',    '2025-09-10', 'Active'),
-    ('Bob',     'Smith',   'bob.smith@university.edu',      '+1-555-0102', 'Faculty',    '2025-10-05', 'Active'),
-    ('Charlie', 'Davis',   'charlie.davis@university.edu',  '+1-555-0103', 'Student',    '2025-11-12', 'Suspended'),
-    ('Diana',   'Evans',   'diana.evans@university.edu',    '+1-555-0104', 'Researcher', '2026-01-15', 'Active'),
-    ('Ethan',   'Brooks',  'ethan.brooks@university.edu',   '+1-555-0105', 'Student',    '2026-02-20', 'Active'),
-    ('Fiona',   'Clark',   'fiona.clark@university.edu',    '+1-555-0106', 'Faculty',    '2026-03-01', 'Active'),
-    ('George',  'Miller',  'george.miller@university.edu',  '+1-555-0107', 'Student',    '2026-04-12', 'Active'),
-    ('Hannah',  'Abbott',  'hannah.abbott@university.edu',  '+1-555-0108', 'Student',    '2026-05-01', 'Active');
+-- 4. Üye kayıtları (40 Üye: Türk, İngiliz ve Alman isimler; YYTNNN formatı; 261003 bağlı kayıtsızdır)
+INSERT INTO members (member_id, first_name, last_name, email, phone, membership_tier, membership_date, status) VALUES
+    (251001, 'Alice',     'Johnson',    'alice.johnson@university.edu',    '+44-20-7946-0101', 'Student',    '2025-09-10', 'Active'),
+    (253001, 'Bob',       'Smith',      'bob.smith@university.edu',        '+44-20-7946-0102', 'Faculty',    '2025-10-05', 'Active'),
+    (251002, 'Charlie',   'Davis',      'charlie.davis@university.edu',    '+44-20-7946-0103', 'Student',    '2025-11-12', 'Suspended'),
+    (262001, 'Diana',     'Evans',      'diana.evans@university.edu',      '+44-20-7946-0104', 'Researcher', '2026-01-15', 'Active'),
+    (261001, 'Ethan',     'Brooks',     'ethan.brooks@university.edu',     '+44-20-7946-0105', 'Student',    '2026-02-20', 'Active'),
+    (263001, 'Fiona',     'Clark',      'fiona.clark@university.edu',      '+44-20-7946-0106', 'Faculty',    '2026-03-01', 'Active'),
+    (261002, 'George',    'Miller',     'george.miller@university.edu',    '+44-20-7946-0107', 'Student',    '2026-04-12', 'Active'),
+    (261003, 'Hannah',    'Abbott',     'hannah.abbott@university.edu',    '+44-20-7946-0108', 'Student',    '2026-05-01', 'Active'),
+    (264001, 'Emre',      'Aydın',      'emre.aydin@external.org',         '+90-532-100-0109', 'Guest',      '2026-06-15', 'Active'),
+    (241001, 'Ahmet',     'Yılmaz',     'ahmet.yilmaz@university.edu',     '+90-532-100-0110', 'Student',    '2024-09-12', 'Active'),
+    (241002, 'Zeynep',    'Kaya',       'zeynep.kaya@university.edu',      '+90-532-100-0111', 'Student',    '2024-09-18', 'Active'),
+    (241003, 'Mehmet',    'Demir',      'mehmet.demir@university.edu',     '+90-532-100-0112', 'Student',    '2024-10-03', 'Active'),
+    (242001, 'Elif',      'Şahin',      'elif.sahin@university.edu',       '+90-532-100-0113', 'Researcher', '2024-10-21', 'Active'),
+    (243001, 'Mustafa',   'Çelik',      'mustafa.celik@university.edu',    '+90-532-100-0114', 'Faculty',    '2024-11-05', 'Active'),
+    (241004, 'Lukas',     'Müller',     'lukas.mueller@university.edu',    '+49-30-5550-0115', 'Student',    '2024-11-19', 'Active'),
+    (242002, 'Hannah',    'Schmidt',    'hannah.schmidt@university.edu',   '+49-30-5550-0116', 'Researcher', '2024-12-01', 'Active'),
+    (243002, 'Maximilian','Weber',      'max.weber@university.edu',        '+49-30-5550-0117', 'Faculty',    '2024-12-10', 'Active'),
+    (244001, 'Oliver',    'Bennett',    'oliver.bennett@external.org',     '+44-20-7946-0118', 'Guest',      '2024-12-15', 'Active'),
+    (251003, 'Ayşe',      'Öztürk',     'ayse.ozturk@university.edu',      '+90-533-200-0119', 'Student',    '2025-01-14', 'Active'),
+    (251004, 'Can',       'Arslan',     'can.arslan@university.edu',       '+90-533-200-0120', 'Student',    '2025-02-08', 'Active'),
+    (252001, 'Deniz',     'Yıldız',     'deniz.yildiz@university.edu',     '+90-533-200-0121', 'Researcher', '2025-02-25', 'Active'),
+    (251005, 'Sophie',    'Schneider',  'sophie.schneider@university.edu', '+49-30-5550-0122', 'Student',    '2025-03-11', 'Active'),
+    (251006, 'Leon',      'Fischer',    'leon.fischer@university.edu',     '+49-30-5550-0123', 'Student',    '2025-04-02', 'Suspended'),
+    (252002, 'Clara',     'Wagner',     'clara.wagner@university.edu',     '+49-30-5550-0124', 'Researcher', '2025-04-19', 'Active'),
+    (253002, 'Friedrich', 'Becker',     'f.becker@university.edu',         '+49-30-5550-0125', 'Faculty',    '2025-05-07', 'Active'),
+    (254001, 'Kerem',     'Güneş',      'kerem.gunes@external.org',        '+90-533-200-0126', 'Guest',      '2025-05-22', 'Active'),
+    (251007, 'Amelia',    'Wright',     'amelia.wright@university.edu',    '+44-20-7946-0127', 'Student',    '2025-06-14', 'Active'),
+    (251008, 'Harry',     'Taylor',     'harry.taylor@university.edu',     '+44-20-7946-0128', 'Student',    '2025-07-09', 'Active'),
+    (252003, 'Charlotte', 'Walker',     'charlotte.walker@university.edu', '+44-20-7946-0129', 'Researcher', '2025-08-18', 'Active'),
+    (254002, 'Tobias',    'Hoffmann',   'tobias.hoffmann@external.org',    '+49-30-5550-0130', 'Guest',      '2025-09-29', 'Active'),
+    (261004, 'Burak',     'Koç',        'burak.koc@university.edu',        '+90-535-300-0131', 'Student',    '2026-01-20', 'Active'),
+    (261005, 'İrem',      'Aksoy',      'irem.aksoy@university.edu',       '+90-535-300-0132', 'Student',    '2026-02-11', 'Active'),
+    (261006, 'Mert',      'Polat',      'mert.polat@university.edu',       '+90-535-300-0133', 'Student',    '2026-03-14', 'Active'),
+    (262002, 'Gökhan',    'Korkmaz',    'gokhan.korkmaz@university.edu',   '+90-535-300-0134', 'Researcher', '2026-04-03', 'Active'),
+    (263002, 'Prof. Fatma','Erdoğan',   'fatma.erdogan@university.edu',    '+90-535-300-0135', 'Faculty',    '2026-05-19', 'Active'),
+    (261007, 'Felix',     'Schäfer',    'felix.schaefer@university.edu',   '+49-30-5550-0136', 'Student',    '2026-06-21', 'Active'),
+    (261008, 'Mia',       'Richter',    'mia.richter@university.edu',      '+49-30-5550-0137', 'Student',    '2026-07-12', 'Active'),
+    (262003, 'Jonas',     'Bauer',      'jonas.bauer@university.edu',      '+49-30-5550-0138', 'Researcher', '2026-08-05', 'Active'),
+    (264002, 'Emily',     'Hughes',     'emily.hughes@external.org',       '+44-20-7946-0139', 'Guest',      '2026-09-10', 'Active'),
+    (264003, 'Stefan',    'Weiß',       'stefan.weiss@external.org',       '+49-30-5550-0140', 'Guest',      '2026-10-02', 'Suspended');
 
--- 5. Seed Staff (4 Staff Members)
-INSERT INTO staff (first_name, last_name, email, role, hire_date) VALUES
-    ('Sarah',  'Connor', 'sarah.connor@library.edu',  'Head Librarian',        '2020-08-15'),
-    ('Marcus', 'Wright', 'marcus.wright@library.edu', 'Circulation Officer',   '2022-01-10'),
-    ('Elena',  'Fisher', 'elena.fisher@library.edu',  'Cataloging Specialist', '2023-03-22'),
-    ('Victor', 'Sullivan', 'victor.sullivan@library.edu', 'Archivist',         '2019-11-01');
+-- 5. Personel kayıtları (12 Personel: Türk, İngiliz ve Alman; YYRNNN formatı; 198001 bağlı kayıtsızdır)
+INSERT INTO staff (staff_id, first_name, last_name, email, role, hire_date) VALUES
+    (205001, 'Sarah',    'Connor',   'sarah.connor@library.edu',    'Head Librarian',        '2020-08-15'),
+    (226001, 'Marcus',   'Wright',   'marcus.wright@library.edu',   'Circulation Officer',   '2022-01-10'),
+    (237001, 'Elena',    'Fisher',   'elena.fisher@library.edu',    'Cataloging Specialist', '2023-03-22'),
+    (198001, 'Victor',   'Sullivan', 'victor.sullivan@library.edu', 'Archivist',             '2019-11-01'),
+    (215001, 'Kemal',    'Akar',     'kemal.akar@library.edu',      'Head Librarian',        '2021-04-12'),
+    (226002, 'Selma',    'Karaca',   'selma.karaca@library.edu',    'Circulation Officer',   '2022-09-05'),
+    (237002, 'Okan',     'Turan',    'okan.turan@library.edu',      'Cataloging Specialist', '2023-06-18'),
+    (248001, 'Nihan',    'Ünal',     'nihan.unal@library.edu',      'Archivist',             '2024-02-01'),
+    (216001, 'Klaus',    'Zimmer',   'klaus.zimmer@library.edu',    'Circulation Officer',   '2021-11-15'),
+    (237003, 'Greta',    'Braun',    'greta.braun@library.edu',     'Cataloging Specialist', '2023-09-10'),
+    (246001, 'Arthur',   'Pendelton','arthur.pendelton@library.edu','Circulation Officer',   '2024-05-20'),
+    (258001, 'Heidi',    'Krüger',   'heidi.kruger@library.edu',    'Archivist',             '2025-01-15');
 
--- 6. Seed Loans (10 Loans covering 'Borrowed', 'Overdue', and 'Returned')
+-- 6. Ödünç kayıtları (40 Ödünç: Borrowed, Overdue ve Returned)
 INSERT INTO loans (book_id, member_id, staff_id, loan_date, due_date, return_date, status) VALUES
-    (1,  1, 1, '2026-11-16', '2026-11-30', NULL,         'Borrowed'), -- Loan #1: Alice -> Database System Concepts
-    (2,  3, 2, '2026-10-01', '2026-10-15', NULL,         'Overdue'),  -- Loan #2: Charlie -> Clean Code (Overdue)
-    (3,  2, 2, '2026-11-18', '2026-12-02', NULL,         'Borrowed'), -- Loan #3: Bob -> DDIA (Copy 1/2)
-    (6,  1, 1, '2026-10-10', '2026-10-24', '2026-10-20', 'Returned'), -- Loan #4: Alice -> 1984 (Returned on time)
-    (7,  4, 3, '2026-10-20', '2026-11-03', NULL,         'Overdue'),  -- Loan #5: Diana -> Sapiens (Overdue)
-    (4,  5, 2, '2026-11-20', '2026-12-04', NULL,         'Borrowed'), -- Loan #6: Ethan -> CLRS Algorithms
-    (8,  2, 1, '2026-09-01', '2026-09-15', '2026-09-22', 'Returned'), -- Loan #7: Bob -> Pragmatic Programmer (Returned 7 days late)
-    (3,  6, 2, '2026-11-19', '2026-12-03', NULL,         'Borrowed'), -- Loan #8: Fiona -> DDIA (Copy 2/2)
-    (5,  7, 3, '2026-11-21', '2026-12-05', NULL,         'Borrowed'), -- Loan #9: George -> Dune
-    (10, 6, 1, '2026-10-01', '2026-10-15', '2026-10-20', 'Returned'); -- Loan #10: Fiona -> Animal Farm (Returned 5 days late)
+    (1,  251001, 205001, '2026-11-26', '2026-12-11', NULL,         'Borrowed'),
+    (2,  251002, 226001, '2026-10-01', '2026-10-16', NULL,         'Overdue'),
+    (3,  253001, 226001, '2026-11-25', '2026-12-10', NULL,         'Borrowed'),
+    (6,  251001, 205001, '2026-10-10', '2026-10-25', '2026-10-20', 'Returned'),
+    (7,  262001, 237001, '2026-10-20', '2026-11-04', NULL,         'Overdue'),
+    (4,  261001, 226001, '2026-11-24', '2026-12-09', NULL,         'Borrowed'),
+    (8,  253001, 205001, '2026-09-01', '2026-09-16', '2026-09-22', 'Returned'),
+    (3,  263001, 226001, '2026-11-22', '2026-12-07', NULL,         'Borrowed'),
+    (5,  261002, 237001, '2026-11-23', '2026-12-08', NULL,         'Borrowed'),
+    (10, 263001, 205001, '2026-10-01', '2026-10-16', '2026-10-20', 'Returned'),
+    (11, 241001, 226002, '2026-11-24', '2026-12-09', NULL,         'Borrowed'),
+    (11, 241002, 226002, '2026-11-26', '2026-12-11', NULL,         'Borrowed'),
+    (13, 241003, 215001, '2026-10-15', '2026-10-30', '2026-10-28', 'Returned'),
+    (15, 242001, 226002, '2026-11-25', '2026-12-10', NULL,         'Borrowed'),
+    (17, 243001, 215001, '2026-10-05', '2026-10-20', NULL,         'Overdue'),
+    (19, 251003, 226002, '2026-11-27', '2026-12-12', NULL,         'Borrowed'),
+    (21, 251004, 237002, '2026-09-10', '2026-09-25', '2026-09-24', 'Returned'),
+    (22, 252001, 226002, '2026-11-28', '2026-12-13', NULL,         'Borrowed'),
+    (24, 261004, 215001, '2026-10-12', '2026-10-27', '2026-11-02', 'Returned'),
+    (25, 261005, 226002, '2026-11-29', '2026-12-14', NULL,         'Borrowed'),
+    (26, 241004, 216001, '2026-11-25', '2026-12-10', NULL,         'Borrowed'),
+    (28, 242002, 216001, '2026-10-08', '2026-10-23', '2026-10-21', 'Returned'),
+    (29, 243002, 237003, '2026-11-22', '2026-12-07', NULL,         'Borrowed'),
+    (30, 251005, 216001, '2026-11-26', '2026-12-11', NULL,         'Borrowed'),
+    (31, 251006, 216001, '2026-10-10', '2026-10-25', NULL,         'Overdue'),
+    (32, 252002, 237003, '2026-09-15', '2026-09-30', '2026-10-05', 'Returned'),
+    (34, 253002, 216001, '2026-11-27', '2026-12-12', NULL,         'Borrowed'),
+    (35, 261007, 237003, '2026-11-28', '2026-12-13', NULL,         'Borrowed'),
+    (36, 251007, 246001, '2026-11-24', '2026-12-09', NULL,         'Borrowed'),
+    (38, 251008, 246001, '2026-10-18', '2026-11-02', NULL,         'Overdue'),
+    (39, 252003, 246001, '2026-09-20', '2026-10-05', '2026-10-03', 'Returned'),
+    (40, 244001, 246001, '2026-11-26', '2026-12-11', NULL,         'Borrowed'),
+    (41, 264001, 226002, '2026-11-27', '2026-12-12', NULL,         'Borrowed'),
+    (42, 262002, 237002, '2026-10-02', '2026-10-17', '2026-10-24', 'Returned'),
+    (43, 261008, 216001, '2026-11-29', '2026-12-14', NULL,         'Borrowed'),
+    (44, 262003, 237003, '2026-10-14', '2026-10-29', '2026-10-27', 'Returned'),
+    (45, 264002, 246001, '2026-11-25', '2026-12-10', NULL,         'Borrowed'),
+    (12, 261006, 226002, '2026-11-28', '2026-12-13', NULL,         'Borrowed'),
+    (14, 263002, 215001, '2026-10-22', '2026-11-06', '2026-11-05', 'Returned'),
+    (18, 264003, 216001, '2026-10-12', '2026-10-27', NULL,         'Overdue');
 
--- 7. Seed Reservations (4 Reservations across 'Active', 'Fulfilled', 'Cancelled')
+-- Aktif ödünç sayılarına göre kitap stoklarını kesin eşitle
+UPDATE books
+SET available_copies = total_copies - (
+    SELECT COUNT(*)
+    FROM loans
+    WHERE loans.book_id = books.book_id
+      AND loans.status IN ('Borrowed', 'Overdue')
+);
+
+-- 7. Rezervasyon kayıtları (15 Rezervasyon)
 INSERT INTO reservations (book_id, member_id, reservation_date, expiry_date, status) VALUES
-    (3, 1, '2026-11-22', '2026-12-06', 'Active'),    -- Alice reserved DDIA (since 0 copies available)
-    (3, 5, '2026-11-23', '2026-12-07', 'Active'),    -- Ethan reserved DDIA
-    (1, 2, '2026-11-01', '2026-11-08', 'Fulfilled'), -- Bob's earlier reservation
-    (5, 4, '2026-11-10', '2026-11-17', 'Cancelled'); -- Diana cancelled her Dune reservation
+    (3,  251001, '2026-11-26', '2026-12-11', 'Active'),
+    (3,  261001, '2026-11-27', '2026-12-12', 'Active'),
+    (1,  253001, '2026-11-01', '2026-11-08', 'Fulfilled'),
+    (5,  262001, '2026-11-10', '2026-11-17', 'Cancelled'),
+    (11, 261004, '2026-11-28', '2026-12-13', 'Active'),
+    (15, 251003, '2026-11-29', '2026-12-14', 'Active'),
+    (17, 261005, '2026-11-20', '2026-12-05', 'Active'),
+    (19, 262002, '2026-11-05', '2026-11-12', 'Fulfilled'),
+    (22, 263002, '2026-11-12', '2026-11-19', 'Expired'),
+    (26, 251005, '2026-11-26', '2026-12-11', 'Active'),
+    (28, 261007, '2026-11-08', '2026-11-15', 'Fulfilled'),
+    (35, 261008, '2026-11-29', '2026-12-14', 'Active'),
+    (36, 252003, '2026-11-14', '2026-11-21', 'Cancelled'),
+    (40, 264002, '2026-11-27', '2026-12-12', 'Active'),
+    (42, 241004, '2026-11-02', '2026-11-09', 'Expired');
 
--- 8. Seed Fines (4 Fines covering 'Unpaid', 'Paid', 'Waived')
+-- 8. Ceza kayıtları (12 Ceza: Unpaid, Paid ve Waived)
 INSERT INTO fines (loan_id, member_id, amount, issued_date, paid_date, status) VALUES
-    (2,  3, 63.00, '2026-10-16', NULL,         'Unpaid'), -- Charlie's overdue Clean Code fine
-    (5,  4, 34.50, '2026-11-04', NULL,         'Unpaid'), -- Diana's overdue Sapiens fine
-    (7,  2, 10.50, '2026-09-22', '2026-09-23', 'Paid'),   -- Bob paid his 7-day late return fine ($1.50/day)
-    (10, 6,  7.50, '2026-10-20', '2026-10-21', 'Waived'); -- Fiona's first late fine waived by Head Librarian
+    (2,  251002, 72.00, '2026-10-17', NULL,         'Unpaid'),
+    (5,  262001, 43.50, '2026-11-05', NULL,         'Unpaid'),
+    (7,  253001,  9.00, '2026-09-22', '2026-09-23', 'Paid'),
+    (10, 263001,  6.00, '2026-10-20', '2026-10-21', 'Waived'),
+    (15, 243001, 66.00, '2026-10-21', NULL,         'Unpaid'),
+    (19, 261004,  9.00, '2026-11-02', '2026-11-03', 'Paid'),
+    (25, 251006, 58.50, '2026-10-26', NULL,         'Unpaid'),
+    (26, 252002,  7.50, '2026-10-05', '2026-10-06', 'Paid'),
+    (30, 251008, 46.50, '2026-11-03', NULL,         'Unpaid'),
+    (34, 262002, 10.50, '2026-10-24', '2026-10-25', 'Waived'),
+    (40, 264003, 55.50, '2026-10-28', NULL,         'Unpaid'),
+    (4,  251001,  3.00, '2026-10-20', '2026-10-20', 'Waived');

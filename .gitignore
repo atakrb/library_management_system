@@ -1,19 +1,13 @@
-# Byte-compiled / optimized / DLL files
+# Derlenen Python dosyaları
 __pycache__/
 *.py[cod]
-*$py.class
 
-# SQLite database & local UI settings files
+# Çalışma zamanında oluşan SQLite veritabanı
 *.db
 *.sqlite3
-library.db
-.settings.json
 
-# Virtual environments
+# Sanal ortam ve IDE klasörleri
 .venv/
 venv/
-env/
-
-# IDE settings
 .vscode/
 .idea/

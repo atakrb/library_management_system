@@ -1,11 +1,8 @@
--- ============================================================================
--- COMP337 Database Management Systems - Term Project (Part 1)
--- Comprehensive Library Management System - 8-Table 3NF Relational Schema
--- ============================================================================
+-- COMP337 Kütüphane Yönetim Sistemi - Veritabanı Şeması (8 Tablo, 3NF)
 
 PRAGMA foreign_keys = ON;
 
--- Drop existing tables in safe reverse dependency order
+-- Mevcut tabloları ters bağımlılık sırasıyla sil
 DROP TABLE IF EXISTS fines;
 DROP TABLE IF EXISTS reservations;
 DROP TABLE IF EXISTS loans;
@@ -15,7 +12,7 @@ DROP TABLE IF EXISTS members;
 DROP TABLE IF EXISTS categories;
 DROP TABLE IF EXISTS authors;
 
--- 1. Authors Table
+-- 1. Yazarlar tablosu
 CREATE TABLE authors (
     author_id   INTEGER PRIMARY KEY AUTOINCREMENT,
     first_name  TEXT    NOT NULL,
@@ -24,14 +21,14 @@ CREATE TABLE authors (
     birth_year  INTEGER CHECK (birth_year IS NULL OR (birth_year >= 1000 AND birth_year <= 2100))
 );
 
--- 2. Categories Table
+-- 2. Kategoriler tablosu
 CREATE TABLE categories (
     category_id   INTEGER PRIMARY KEY AUTOINCREMENT,
     category_name TEXT    NOT NULL UNIQUE,
     description   TEXT
 );
 
--- 3. Books Table
+-- 3. Kitaplar tablosu
 CREATE TABLE books (
     book_id          INTEGER PRIMARY KEY AUTOINCREMENT,
     isbn             TEXT    NOT NULL UNIQUE,
@@ -47,21 +44,21 @@ CREATE TABLE books (
     FOREIGN KEY (category_id) REFERENCES categories (category_id) ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
--- 4. Members Table
+-- 4. Üyeler tablosu (ID formatı: YYTNNN -> YY: Yıl, T: 1=Student 2=Researcher 3=Faculty 4=Guest)
 CREATE TABLE members (
-    member_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    member_id       INTEGER PRIMARY KEY,
     first_name      TEXT    NOT NULL,
     last_name       TEXT    NOT NULL,
     email           TEXT    NOT NULL UNIQUE,
     phone           TEXT,
-    membership_tier TEXT    NOT NULL DEFAULT 'Student' CHECK (membership_tier IN ('Student', 'Faculty', 'Researcher')),
+    membership_tier TEXT    NOT NULL DEFAULT 'Student' CHECK (membership_tier IN ('Student', 'Researcher', 'Faculty', 'Guest')),
     membership_date TEXT    NOT NULL DEFAULT (CURRENT_DATE),
     status          TEXT    NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Suspended'))
 );
 
--- 5. Staff Table
+-- 5. Personel tablosu (ID formatı: YYRNNN -> YY: Yıl, R: 5=Head 6=Circulation 7=Cataloging 8=Archivist)
 CREATE TABLE staff (
-    staff_id   INTEGER PRIMARY KEY AUTOINCREMENT,
+    staff_id   INTEGER PRIMARY KEY,
     first_name TEXT    NOT NULL,
     last_name  TEXT    NOT NULL,
     email      TEXT    NOT NULL UNIQUE,
@@ -69,7 +66,7 @@ CREATE TABLE staff (
     hire_date  TEXT    NOT NULL DEFAULT (CURRENT_DATE)
 );
 
--- 6. Loans Table
+-- 6. Ödünç kayıtları tablosu
 CREATE TABLE loans (
     loan_id     INTEGER PRIMARY KEY AUTOINCREMENT,
     book_id     INTEGER NOT NULL,
@@ -86,7 +83,7 @@ CREATE TABLE loans (
     FOREIGN KEY (staff_id)  REFERENCES staff (staff_id)    ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
--- 7. Reservations Table
+-- 7. Rezervasyonlar tablosu
 CREATE TABLE reservations (
     reservation_id   INTEGER PRIMARY KEY AUTOINCREMENT,
     book_id          INTEGER NOT NULL,
@@ -99,7 +96,7 @@ CREATE TABLE reservations (
     FOREIGN KEY (member_id) REFERENCES members (member_id) ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
--- 8. Fines Table
+-- 8. Cezalar tablosu
 CREATE TABLE fines (
     fine_id     INTEGER PRIMARY KEY AUTOINCREMENT,
     loan_id     INTEGER NOT NULL UNIQUE,
@@ -113,7 +110,7 @@ CREATE TABLE fines (
     FOREIGN KEY (member_id) REFERENCES members (member_id) ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
--- Performance Indexes on Foreign Keys & Frequently Searched Columns
+-- Sık sorgulanan sütunlar için indeksler
 CREATE INDEX idx_books_author      ON books (author_id);
 CREATE INDEX idx_books_category    ON books (category_id);
 CREATE INDEX idx_loans_member      ON loans (member_id);

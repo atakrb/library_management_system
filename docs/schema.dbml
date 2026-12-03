@@ -31,18 +31,18 @@ Table books {
 }
 
 Table members {
-  member_id integer [pk, increment]
+  member_id integer [pk, note: 'YYTNNN (YY=Year, T=1:Student 2:Researcher 3:Faculty 4:Guest)']
   first_name text [not null]
   last_name text [not null]
   email text [not null, unique]
   phone text
-  membership_tier text [not null, default: 'Student', note: "CHECK (membership_tier IN ('Student', 'Faculty', 'Researcher'))"]
+  membership_tier text [not null, default: 'Student', note: "CHECK (membership_tier IN ('Student', 'Researcher', 'Faculty', 'Guest'))"]
   membership_date text [not null, default: `CURRENT_DATE`]
   status text [not null, default: 'Active', note: "CHECK (status IN ('Active', 'Suspended'))"]
 }
 
 Table staff {
-  staff_id integer [pk, increment]
+  staff_id integer [pk, note: 'YYRNNN (YY=Year, R=5:Head 6:Circulation 7:Cataloging 8:Archivist)']
   first_name text [not null]
   last_name text [not null]
   email text [not null, unique]
