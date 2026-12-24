@@ -6,8 +6,9 @@ __pycache__/
 *.db
 *.sqlite3
 
-# Sanal ortam ve IDE klasörleri
+# Sanal ortam, IDE klasörleri ve yerel paket arşivleri
 .venv/
 venv/
 .vscode/
 .idea/
+*.zip

@@ -3,7 +3,7 @@
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from src.database import DatabaseError, _utf8_fold, get_connection
+from src.database import _utf8_fold, get_cursor
 
 DAILY_FINE_RATE = 1.50
 DEFAULT_LOAN_DAYS = 15
@@ -35,41 +35,17 @@ def _match_choice(value: str, allowed: tuple[str, ...]) -> str | None:
     return None
 
 
-def _format_integrity_error(err: sqlite3.IntegrityError) -> str:
-    # Bütünlük hatasını okunabilir mesaja çevir
-    msg = str(err)
-    lower = msg.lower()
-    if "foreign key constraint failed" in lower:
-        return "Foreign key constraint violated: record is referenced by another table."
-    if "unique constraint failed" in lower:
-        return f"Duplicate record error: {msg}"
-    if "check constraint failed" in lower:
-        return f"Check constraint violated: {msg}"
-    return f"Integrity error: {msg}"
-
-
 def _fetch_all(query: str, params: tuple = ()) -> list[dict]:
     # Ortak parametreli SELECT çalıştırıcısı
-    conn = None
-    cursor = None
-    try:
-        conn = get_connection()
-        cursor = conn.cursor()
+    with get_cursor() as cursor:
         cursor.execute(query, params)
         return [dict(row) for row in cursor.fetchall()]
-    except sqlite3.Error as err:
-        raise DatabaseError(f"Query failed: {err}") from err
-    finally:
-        if cursor is not None:
-            cursor.close()
-        if conn is not None:
-            conn.close()
 
 
-# --- SELECT SORGULARI (Task 5) ---
+# --- SELECT ve Listeleme Sorguları ---
 
 def get_dashboard_stats() -> dict:
-    # Kullanıcı paneli için özet kütüphane istatistiklerini getir
+    # Genel bakış ekranı için özet kütüphane istatistiklerini getir
     sql = """
         SELECT
             (SELECT COUNT(*) FROM books) AS total_titles,
@@ -83,16 +59,97 @@ def get_dashboard_stats() -> dict:
     return _fetch_all(sql)[0]
 
 
+def list_authors() -> list[dict]:
+    # Yazarları soyad ve ada göre sıralı listele
+    sql = """
+        SELECT
+            author_id,
+            first_name,
+            last_name,
+            first_name || ' ' || last_name AS full_name,
+            COALESCE(nationality, '-') AS nationality,
+            birth_year
+        FROM authors
+        ORDER BY last_name, first_name;
+    """
+    return _fetch_all(sql)
+
+
+def add_author(
+    first_name: str,
+    last_name: str,
+    nationality: str = "",
+    birth_year: str | int | None = None,
+) -> int:
+    # Yeni yazar kaydı ekle ve oluşan ID'yi döndür
+    fname = first_name.strip()
+    lname = last_name.strip()
+    if not fname or not lname:
+        raise ValueError("Author first name and last name are required.")
+
+    byear: int | None = None
+    if birth_year is not None and str(birth_year).strip() != "":
+        try:
+            byear = int(str(birth_year).strip())
+        except ValueError as err:
+            raise ValueError("Birth year must be an integer between 1000 and 2100.") from err
+        if byear < 1000 or byear > 2100:
+            raise ValueError("Birth year must be between 1000 and 2100.")
+
+    with get_cursor(commit=True) as cursor:
+        cursor.execute(
+            """
+            INSERT INTO authors (first_name, last_name, nationality, birth_year)
+            VALUES (?, ?, ?, ?);
+            """,
+            (fname, lname, nationality.strip() or None, byear),
+        )
+        return int(cursor.lastrowid)
+
+
+def list_categories() -> list[dict]:
+    # Kategorileri alfabetik olarak listele
+    sql = """
+        SELECT
+            category_id,
+            category_name,
+            COALESCE(description, '-') AS description
+        FROM categories
+        ORDER BY category_name;
+    """
+    return _fetch_all(sql)
+
+
+def add_category(category_name: str, description: str = "") -> int:
+    # Yeni kategori kaydı ekle ve oluşan ID'yi döndür
+    cname = category_name.strip()
+    if not cname:
+        raise ValueError("Category name cannot be empty.")
+
+    with get_cursor(commit=True) as cursor:
+        cursor.execute(
+            "INSERT INTO categories (category_name, description) VALUES (?, ?);",
+            (cname, description.strip() or None),
+        )
+        return int(cursor.lastrowid)
+
+
 def list_books() -> list[dict]:
-    # Kitapları yazar ve kategoriyle listele
+    # Kitapları yazar ve kategori bilgileriyle listele
     sql = """
         SELECT
             b.book_id,
             b.isbn,
             b.title,
+            b.author_id,
             a.first_name || ' ' || a.last_name AS author_name,
+            b.category_id,
             c.category_name,
+            b.publisher,
             b.publication_year,
+            b.shelf_location,
+            b.total_copies,
+            b.available_copies,
             b.available_copies || '/' || b.total_copies AS stock
         FROM books b
         INNER JOIN authors a ON b.author_id = a.author_id
@@ -102,14 +159,44 @@ def list_books() -> list[dict]:
     return _fetch_all(sql)
 
 
+def get_book_by_id(book_id: int) -> dict | None:
+    # ID'ye göre tek kitabın detaylarını getir
+    sql = """
+        SELECT
+            b.book_id,
+            b.isbn,
+            b.title,
+            b.author_id,
+            a.first_name || ' ' || a.last_name AS author_name,
+            b.category_id,
+            c.category_name,
+            b.publisher,
+            b.publication_year,
+            b.shelf_location,
+            b.total_copies,
+            b.available_copies,
+            b.available_copies || '/' || b.total_copies AS stock
+        FROM books b
+        INNER JOIN authors a ON b.author_id = a.author_id
+        INNER JOIN categories c ON b.category_id = c.category_id
+        WHERE b.book_id = ?;
+    """
+    rows = _fetch_all(sql, (book_id,))
+    return rows[0] if rows else None
+
+
 def list_members() -> list[dict]:
     # Kayıtlı üyeleri listele
     sql = """
         SELECT
             member_id,
+            first_name,
+            last_name,
             first_name || ' ' || last_name AS full_name,
             email,
+            COALESCE(phone, '-') AS phone,
             membership_tier,
+            membership_date,
             status
         FROM members
         ORDER BY member_id;
@@ -138,12 +225,15 @@ def get_member_by_id(member_id: int) -> dict | None:
 
 
 def list_loans() -> list[dict]:
-    # Ödünç kayıtlarını ilişkili tablolarla listele
+    # Ödünç kayıtlarını kitap, üye ve personel bilgileriyle listele
     sql = """
         SELECT
             l.loan_id,
+            l.book_id,
             b.title AS book_title,
+            l.member_id,
             m.first_name || ' ' || m.last_name AS member_name,
+            l.staff_id,
             s.first_name || ' ' || s.last_name AS staff_name,
             l.loan_date,
             l.due_date,
@@ -159,11 +249,13 @@ def list_loans() -> list[dict]:
 
 
 def list_reservations() -> list[dict]:
-    # Rezervasyon kayıtlarını listele
+    # Rezervasyon kayıtlarını kitap ve üye bilgileriyle listele
     sql = """
         SELECT
             r.reservation_id,
+            r.book_id,
             b.title AS book_title,
+            r.member_id,
             m.first_name || ' ' || m.last_name AS member_name,
             r.reservation_date,
             r.expiry_date,
@@ -176,57 +268,79 @@ def list_reservations() -> list[dict]:
     return _fetch_all(sql)
 
 
-def list_fines() -> list[dict]:
-    # Ceza kayıtlarını listele
-    sql = """
-        SELECT
-            f.fine_id,
-            f.loan_id,
-            m.first_name || ' ' || m.last_name AS member_name,
-            b.title AS book_title,
-            f.amount,
-            f.issued_date,
-            f.status
-        FROM fines f
-        INNER JOIN loans l ON f.loan_id = l.loan_id
-        INNER JOIN books b ON l.book_id = b.book_id
-        INNER JOIN members m ON f.member_id = m.member_id
-        ORDER BY f.fine_id;
-    """
-    return _fetch_all(sql)
+# --- Parametreli Arama ve Filtreleme Sorguları ---
 
+def filter_books(
+    keyword: str = "",
+    category_id: int | None = None,
+    availability: str = "All",
+) -> list[dict]:
+    # Kitapları anahtar kelime, kategori ve stok durumuna göre filtrele
+    conditions = []
+    params: list = []
 
-# --- PARAMETRELİ ARAMA SORGUSU (Task 6) ---
-
-def search_books(keyword: str) -> list[dict]:
-    # Kullanıcı girdisiyle parametreli kitap araması yap
     cleaned = keyword.strip()
-    if not cleaned:
-        raise ValueError("Search keyword cannot be empty.")
+    if cleaned:
+        pattern = f"%{cleaned}%"
+        conditions.append(
+            "(CAST(b.book_id AS TEXT) LIKE ? "
+            "OR b.title LIKE ? "
+            "OR b.isbn LIKE ? "
+            "OR (a.first_name || ' ' || a.last_name) LIKE ? "
+            "OR c.category_name LIKE ? "
+            "OR b.publisher LIKE ? "
+            "OR b.shelf_location LIKE ?)"
+        )
+        params.extend([pattern, pattern, pattern, pattern, pattern, pattern, pattern])
 
-    pattern = f"%{cleaned}%"
-    sql = """
+    if category_id is not None and int(category_id) > 0:
+        conditions.append("b.category_id = ?")
+        params.append(int(category_id))
+
+    valid_avail = ("All", "Available", "Out of Stock")
+    matched_avail = _match_choice(availability or "All", valid_avail)
+    if not matched_avail:
+        raise ValueError(f"Availability filter must be one of: {', '.join(valid_avail)}.")
+    if matched_avail == "Available":
+        conditions.append("b.available_copies > 0")
+    elif matched_avail == "Out of Stock":
+        conditions.append("b.available_copies = 0")
+
+    where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+    sql = f"""
         SELECT
             b.book_id,
             b.isbn,
             b.title,
+            b.author_id,
             a.first_name || ' ' || a.last_name AS author_name,
+            b.category_id,
             c.category_name,
+            b.publisher,
+            b.publication_year,
+            b.shelf_location,
+            b.total_copies,
+            b.available_copies,
             b.available_copies || '/' || b.total_copies AS stock
         FROM books b
         INNER JOIN authors a ON b.author_id = a.author_id
         INNER JOIN categories c ON b.category_id = c.category_id
-        WHERE b.title LIKE ?
-           OR b.isbn LIKE ?
-           OR (a.first_name || ' ' || a.last_name) LIKE ?
-           OR c.category_name LIKE ?
+        {where_clause}
         ORDER BY b.book_id;
     """
-    return _fetch_all(sql, (pattern, pattern, pattern, pattern))
+    return _fetch_all(sql, tuple(params))
+
+
+def search_books(keyword: str) -> list[dict]:
+    # Anahtar kelimeye göre kitap ara
+    cleaned = keyword.strip()
+    if not cleaned:
+        raise ValueError("Search keyword cannot be empty.")
+    return filter_books(keyword=cleaned)
 
 
 def search_members(keyword: str = "", tier: str = "All", status: str = "All") -> list[dict]:
-    # Üyeleri ID, ad, e-posta, tür ve duruma göre parametreli ara
+    # Üyeleri ID, ad, e-posta, üyelik türü ve duruma göre ara
     conditions = []
     params = []
 
@@ -256,9 +370,13 @@ def search_members(keyword: str = "", tier: str = "All", status: str = "All") ->
     sql = f"""
         SELECT
             member_id,
+            first_name,
+            last_name,
             first_name || ' ' || last_name AS full_name,
             email,
+            COALESCE(phone, '-') AS phone,
             membership_tier,
+            membership_date,
             status
         FROM members
         {where_clause}
@@ -268,7 +386,7 @@ def search_members(keyword: str = "", tier: str = "All", status: str = "All") ->
 
 
 def search_loans(keyword: str = "", status: str = "All") -> list[dict]:
-    # Ödünç kayıtlarını ID, kitap, üye, personel ve duruma göre parametreli ara
+    # Ödünç kayıtlarını ID, kitap, üye, personel ve duruma göre ara
     valid_loan_statuses = ("Borrowed", "Overdue", "Returned")
     conditions = []
     params = []
@@ -296,8 +414,11 @@ def search_loans(keyword: str = "", status: str = "All") -> list[dict]:
     sql = f"""
         SELECT
             l.loan_id,
+            l.book_id,
             b.title AS book_title,
+            l.member_id,
             m.first_name || ' ' || m.last_name AS member_name,
+            l.staff_id,
             s.first_name || ' ' || s.last_name AS staff_name,
             l.loan_date,
             l.due_date,
@@ -313,10 +434,177 @@ def search_loans(keyword: str = "", status: str = "All") -> list[dict]:
     return _fetch_all(sql, tuple(params))
 
 
-# --- VERİ DEĞİŞTİRME İŞLEMLERİ: INSERT, UPDATE, DELETE (Task 7 & 8) ---
+# --- Kitap Kataloğu Yazma İşlemleri ---
+
+def add_book(
+    isbn: str,
+    title: str,
+    author_id: int,
+    category_id: int,
+    publisher: str = "Academic Press",
+    publication_year: str | int | None = None,
+    shelf_location: str = "CS-A1",
+    total_copies: int | str = 1,
+) -> int:
+    # Kataloğa yeni kitap ekle ve oluşan ID'yi döndür
+    clean_isbn = isbn.strip()
+    clean_title = title.strip()
+    clean_pub = publisher.strip() or "Academic Press"
+    clean_shelf = shelf_location.strip() or "CS-A1"
+
+    if not clean_isbn or not clean_title:
+        raise ValueError("ISBN and book title are required.")
+
+    pub_year: int | None = None
+    if publication_year is not None and str(publication_year).strip() != "":
+        try:
+            pub_year = int(str(publication_year).strip())
+        except ValueError as err:
+            raise ValueError("Publication year must be an integer between 1450 and 2100.") from err
+        if pub_year < 1450 or pub_year > 2100:
+            raise ValueError("Publication year must be between 1450 and 2100.")
+
+    try:
+        copies_int = int(str(total_copies).strip())
+    except ValueError as err:
+        raise ValueError("Total copies must be a positive integer.") from err
+    if copies_int < 1:
+        raise ValueError("Total copies must be at least 1.")
+
+    with get_cursor(commit=True) as cursor:
+        cursor.execute("SELECT author_id FROM authors WHERE author_id = ?;", (int(author_id),))
+        if cursor.fetchone() is None:
+            raise ValueError(f"Author ID {author_id} not found.")
+
+        cursor.execute("SELECT category_id FROM categories WHERE category_id = ?;", (int(category_id),))
+        if cursor.fetchone() is None:
+            raise ValueError(f"Category ID {category_id} not found.")
+
+        cursor.execute(
+            """
+            INSERT INTO books (
+                isbn, title, author_id, category_id, publisher,
+                publication_year, shelf_location, total_copies, available_copies
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """,
+            (
+                clean_isbn,
+                clean_title,
+                int(author_id),
+                int(category_id),
+                clean_pub,
+                pub_year,
+                clean_shelf,
+                copies_int,
+                copies_int,
+            ),
+        )
+        return int(cursor.lastrowid)
+
+
+def update_book(
+    book_id: int,
+    isbn: str = "",
+    title: str = "",
+    author_id: int | None = None,
+    category_id: int | None = None,
+    publisher: str = "",
+    publication_year: str | int | None = None,
+    shelf_location: str = "",
+    total_copies: int | str | None = None,
+) -> dict | None:
+    # Ödünçteki kopya sayısını koruyarak kitap bilgilerini ve stoğunu güncelle
+    with get_cursor(commit=True) as cursor:
+        cursor.execute(
+            """
+            SELECT book_id, isbn, title, author_id, category_id, publisher,
+                   publication_year, shelf_location, total_copies, available_copies
+            FROM books
+            WHERE book_id = ?;
+            """,
+            (book_id,),
+        )
+        current = cursor.fetchone()
+        if current is None:
+            return None
+
+        new_isbn = isbn.strip() or current["isbn"]
+        new_title = title.strip() or current["title"]
+        new_author = int(author_id) if author_id is not None else int(current["author_id"])
+        new_cat = int(category_id) if category_id is not None else int(current["category_id"])
+        new_pub = publisher.strip() or current["publisher"]
+        new_shelf = shelf_location.strip() or current["shelf_location"]
+
+        if publication_year is None or str(publication_year).strip() == "":
+            new_year = current["publication_year"]
+        else:
+            try:
+                new_year = int(str(publication_year).strip())
+            except ValueError as err:
+                raise ValueError("Publication year must be an integer between 1450 and 2100.") from err
+            if new_year < 1450 or new_year > 2100:
+                raise ValueError("Publication year must be between 1450 and 2100.")
+
+        borrowed_copies = int(current["total_copies"]) - int(current["available_copies"])
+        if total_copies is None or str(total_copies).strip() == "":
+            new_total = int(current["total_copies"])
+        else:
+            try:
+                new_total = int(str(total_copies).strip())
+            except ValueError as err:
+                raise ValueError("Total copies must be a positive integer.") from err
+            if new_total < 1:
+                raise ValueError("Total copies must be at least 1.")
+            if new_total < borrowed_copies:
+                raise ValueError(
+                    f"Total copies ({new_total}) cannot be less than currently borrowed copies ({borrowed_copies})."
+                )
+        new_avail = new_total - borrowed_copies
+
+        cursor.execute("SELECT author_id FROM authors WHERE author_id = ?;", (new_author,))
+        if cursor.fetchone() is None:
+            raise ValueError(f"Author ID {new_author} not found.")
+
+        cursor.execute("SELECT category_id FROM categories WHERE category_id = ?;", (new_cat,))
+        if cursor.fetchone() is None:
+            raise ValueError(f"Category ID {new_cat} not found.")
+
+        cursor.execute(
+            """
+            UPDATE books
+            SET isbn = ?, title = ?, author_id = ?, category_id = ?, publisher = ?,
+                publication_year = ?, shelf_location = ?, total_copies = ?, available_copies = ?
+            WHERE book_id = ?;
+            """,
+            (
+                new_isbn,
+                new_title,
+                new_author,
+                new_cat,
+                new_pub,
+                new_year,
+                new_shelf,
+                new_total,
+                new_avail,
+                book_id,
+            ),
+        )
+
+    return get_book_by_id(book_id)
+
+
+def delete_book(book_id: int) -> bool:
+    # Kitabı ID ile sil (ödünç kaydı varsa ON DELETE RESTRICT engeller)
+    with get_cursor(commit=True) as cursor:
+        cursor.execute("DELETE FROM books WHERE book_id = ?;", (book_id,))
+        return cursor.rowcount > 0
+
+
+# --- Üye ve Ödünç Yazma İşlemleri ---
 
 def _generate_member_id(cursor: sqlite3.Cursor, tier: str, reg_date: date) -> int:
-    # YYTNNN formatında üye ID üret (YY: yıl, T: üyelik kodu, NNN: sıra)
+    # YYTNNN formatında üye ID üret (YY: kayıt yılı, T: üyelik kodu, NNN: sıra)
     prefix = (reg_date.year % 100) * 10 + TIER_CODES[tier]
     start_id = prefix * 1000 + 1
     end_id = prefix * 1000 + 999
@@ -339,7 +627,7 @@ def add_member(
     phone: str = "",
     tier: str = "Student",
 ) -> int:
-    # Yeni üye ekle (YYTNNN özel ID ile INSERT)
+    # Otomatik YYTNNN ID atayarak yeni üye kaydet
     fname = first_name.strip()
     lname = last_name.strip()
     clean_email = email.strip().lower()
@@ -350,11 +638,7 @@ def add_member(
     if not clean_tier:
         raise ValueError(f"Membership tier must be one of: {', '.join(VALID_TIERS)}.")
 
-    conn = None
-    cursor = None
-    try:
-        conn = get_connection()
-        cursor = conn.cursor()
+    with get_cursor(commit=True) as cursor:
         today = date.today()
         member_id = _generate_member_id(cursor, clean_tier, today)
         cursor.execute(
@@ -364,32 +648,12 @@ def add_member(
             """,
             (member_id, fname, lname, clean_email, phone.strip() or None, clean_tier, today.isoformat()),
         )
-        conn.commit()
         return member_id
-    except sqlite3.IntegrityError as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(_format_integrity_error(err)) from err
-    except sqlite3.Error as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(f"Insert failed: {err}") from err
-    finally:
-        if cursor is not None:
-            cursor.close()
-        if conn is not None:
-            conn.close()
 
 
 def borrow_book(book_id: int, member_id: int, staff_id: int, custom_due_date: str = "") -> dict:
-    # Kitap ödünç ver (INSERT + UPDATE tek işlemde; son iade isteğe bağlı veya +15 gün)
-    conn = None
-    cursor = None
-    try:
-        conn = get_connection()
-        cursor = conn.cursor()
-
-        # Üye durumunu denetle
+    # Atomik ödünç verme: doğrulama, ödünç ekleme, stok düşürme ve aktif rezervasyon kapama
+    with get_cursor(commit=True) as cursor:
         cursor.execute("SELECT first_name, last_name, status FROM members WHERE member_id = ?;", (member_id,))
         member = cursor.fetchone()
         if member is None:
@@ -397,7 +661,6 @@ def borrow_book(book_id: int, member_id: int, staff_id: int, custom_due_date: st
         if member["status"] != "Active":
             raise ValueError("Suspended members cannot borrow books.")
 
-        # Kitap stoğunu denetle
         cursor.execute("SELECT title, available_copies FROM books WHERE book_id = ?;", (book_id,))
         book = cursor.fetchone()
         if book is None:
@@ -405,7 +668,6 @@ def borrow_book(book_id: int, member_id: int, staff_id: int, custom_due_date: st
         if book["available_copies"] <= 0:
             raise ValueError("No available copies left for this book.")
 
-        # Personel kaydını denetle
         cursor.execute("SELECT staff_id FROM staff WHERE staff_id = ?;", (staff_id,))
         if cursor.fetchone() is None:
             raise ValueError(f"Staff ID {staff_id} not found.")
@@ -435,7 +697,14 @@ def borrow_book(book_id: int, member_id: int, staff_id: int, custom_due_date: st
             "UPDATE books SET available_copies = available_copies - 1 WHERE book_id = ?;",
             (book_id,),
         )
-        conn.commit()
+        cursor.execute(
+            """
+            UPDATE reservations
+            SET status = 'Fulfilled'
+            WHERE book_id = ? AND member_id = ? AND status = 'Active';
+            """,
+            (book_id, member_id),
+        )
         return {
             "loan_id": loan_id,
             "book_title": book["title"],
@@ -443,29 +712,11 @@ def borrow_book(book_id: int, member_id: int, staff_id: int, custom_due_date: st
             "loan_date": today.isoformat(),
             "due_date": due.isoformat(),
         }
-    except sqlite3.IntegrityError as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(_format_integrity_error(err)) from err
-    except sqlite3.Error as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(f"Borrow transaction failed: {err}") from err
-    finally:
-        if cursor is not None:
-            cursor.close()
-        if conn is not None:
-            conn.close()
 
 
 def return_book(loan_id: int) -> dict:
-    # Ödünç alınan kitabı iade et (UPDATE + gecikme cezası)
-    conn = None
-    cursor = None
-    try:
-        conn = get_connection()
-        cursor = conn.cursor()
-
+    # Atomik kitap iadesi: iade kaydı, stok artışı ve gecikme varsa ceza oluşturma/güncelleme
+    with get_cursor(commit=True) as cursor:
         cursor.execute(
             """
             SELECT l.loan_id, l.book_id, l.member_id, l.due_date, l.status, b.title
@@ -486,7 +737,6 @@ def return_book(loan_id: int) -> dict:
         overdue_days = max(0, (today - due).days)
         fine_amount = round(overdue_days * DAILY_FINE_RATE, 2)
 
-        # Ödünç durumunu ve kitap stoğunu güncelle
         cursor.execute(
             "UPDATE loans SET status = 'Returned', return_date = ? WHERE loan_id = ?;",
             (today.isoformat(), loan_id),
@@ -496,7 +746,6 @@ def return_book(loan_id: int) -> dict:
             (loan["book_id"],),
         )
 
-        # Gecikme varsa ceza kaydı ekle veya güncelle
         if fine_amount > 0:
             cursor.execute("SELECT fine_id FROM fines WHERE loan_id = ?;", (loan_id,))
             existing_fine = cursor.fetchone()
@@ -514,7 +763,6 @@ def return_book(loan_id: int) -> dict:
                     (fine_amount, loan_id),
                 )
 
-        conn.commit()
         return {
             "loan_id": loan_id,
             "book_title": loan["title"],
@@ -522,19 +770,6 @@ def return_book(loan_id: int) -> dict:
             "overdue_days": overdue_days,
             "fine_amount": fine_amount,
         }
-    except sqlite3.IntegrityError as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(_format_integrity_error(err)) from err
-    except sqlite3.Error as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(f"Return transaction failed: {err}") from err
-    finally:
-        if cursor is not None:
-            cursor.close()
-        if conn is not None:
-            conn.close()
 
 
 def update_member(
@@ -546,12 +781,8 @@ def update_member(
     membership_tier: str = "",
     status: str = "",
 ) -> dict | None:
-    # Üyenin tüm bilgilerini güncelle; tür değişirse yeni YYTNNN ID üretip CASCADE ile taşı
-    conn = None
-    cursor = None
-    try:
-        conn = get_connection()
-        cursor = conn.cursor()
+    # Üye alanlarını güncelle; üyelik türü değişirse YYTNNN ID yenile (ON UPDATE CASCADE)
+    with get_cursor(commit=True) as cursor:
         cursor.execute(
             """
             SELECT member_id, first_name, last_name, email, phone, membership_tier, membership_date, status
@@ -578,13 +809,11 @@ def update_member(
         if not new_status:
             raise ValueError(f"Status must be one of: {', '.join(VALID_STATUSES)}.")
 
-        # Üyelik türü değiştiyse orijinal kayıt yılı + yeni türle yeni YYTNNN ID üret
         new_id = member_id
         if new_tier != current["membership_tier"]:
             reg_date = datetime.strptime(current["membership_date"], "%Y-%m-%d").date()
             new_id = _generate_member_id(cursor, new_tier, reg_date)
 
-        # ON UPDATE CASCADE sayesinde loans, reservations ve fines otomatik güncellenir
         cursor.execute(
             """
             UPDATE members
@@ -593,7 +822,6 @@ def update_member(
             """,
             (new_id, new_fname, new_lname, new_email, new_phone, new_tier, new_status, member_id),
         )
-        conn.commit()
         return {
             "old_member_id": member_id,
             "member_id": new_id,
@@ -605,82 +833,33 @@ def update_member(
             "membership_date": current["membership_date"],
             "status": new_status,
         }
-    except sqlite3.IntegrityError as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(_format_integrity_error(err)) from err
-    except sqlite3.Error as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(f"Member update failed: {err}") from err
-    finally:
-        if cursor is not None:
-            cursor.close()
-        if conn is not None:
-            conn.close()
 
 
 def update_member_status(member_id: int, new_status: str) -> bool:
-    # Üye durumunu güncelle (UPDATE)
+    # Üyenin hesap durumunu güncelle
     clean_status = _match_choice(new_status, VALID_STATUSES)
     if not clean_status:
         raise ValueError(f"Status must be one of: {', '.join(VALID_STATUSES)}.")
 
-    conn = None
-    cursor = None
-    try:
-        conn = get_connection()
-        cursor = conn.cursor()
+    with get_cursor(commit=True) as cursor:
         cursor.execute(
             "UPDATE members SET status = ? WHERE member_id = ?;",
             (clean_status, member_id),
         )
-        conn.commit()
         return cursor.rowcount > 0
-    except sqlite3.IntegrityError as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(_format_integrity_error(err)) from err
-    except sqlite3.Error as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(f"Update failed: {err}") from err
-    finally:
-        if cursor is not None:
-            cursor.close()
-        if conn is not None:
-            conn.close()
 
 
 def delete_member(member_id: int) -> bool:
-    # Üye kaydını sil (DELETE - yabancı anahtar korumalı)
-    conn = None
-    cursor = None
-    try:
-        conn = get_connection()
-        cursor = conn.cursor()
+    # Üyeyi ID ile sil (bağlı kaydı varsa ON DELETE RESTRICT engeller)
+    with get_cursor(commit=True) as cursor:
         cursor.execute("DELETE FROM members WHERE member_id = ?;", (member_id,))
-        conn.commit()
         return cursor.rowcount > 0
-    except sqlite3.IntegrityError as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(_format_integrity_error(err)) from err
-    except sqlite3.Error as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(f"Delete failed: {err}") from err
-    finally:
-        if cursor is not None:
-            cursor.close()
-        if conn is not None:
-            conn.close()
 
 
-# --- PERSONEL (STAFF) YÖNETİMİ VE YYRNNN ID ALGORİTMASI ---
+# --- Personel Yönetimi ve YYRNNN ID Üretimi ---
 
 def get_manager_stats() -> dict:
-    # Manager paneli için özet personel istatistiklerini getir
+    # Yönetici görünümü için özet personel ve işlem istatistiklerini getir
     sql = """
         SELECT
             (SELECT COUNT(*) FROM staff) AS total_staff,
@@ -692,7 +871,7 @@ def get_manager_stats() -> dict:
 
 
 def search_staff(keyword: str = "", role: str = "All") -> list[dict]:
-    # Personelleri ID, ad, e-posta ve role göre parametreli ara
+    # Personelleri ID, ad, e-posta ve göreve göre ara
     conditions = []
     params = []
 
@@ -729,7 +908,7 @@ def search_staff(keyword: str = "", role: str = "All") -> list[dict]:
 
 
 def _generate_staff_id(cursor: sqlite3.Cursor, role: str, hire_date: date) -> int:
-    # YYRNNN formatında personel ID üret (YY: yıl, R: 5-8 rol kodu, NNN: sıra)
+    # YYRNNN formatında personel ID üret (YY: giriş yılı, R: görev kodu 5-8, NNN: sıra)
     prefix = (hire_date.year % 100) * 10 + STAFF_ROLE_CODES[role]
     start_id = prefix * 1000 + 1
     end_id = prefix * 1000 + 999
@@ -746,7 +925,7 @@ def _generate_staff_id(cursor: sqlite3.Cursor, role: str, hire_date: date) -> in
 
 
 def add_staff(first_name: str, last_name: str, email: str, role: str) -> int:
-    # Yeni personel ekle (YYRNNN özel ID ile INSERT)
+    # Otomatik YYRNNN ID atayarak yeni personel ekle
     fname = first_name.strip()
     lname = last_name.strip()
     clean_email = email.strip().lower()
@@ -757,11 +936,7 @@ def add_staff(first_name: str, last_name: str, email: str, role: str) -> int:
     if not clean_role:
         raise ValueError(f"Staff role must be one of: {', '.join(VALID_STAFF_ROLES)}.")
 
-    conn = None
-    cursor = None
-    try:
-        conn = get_connection()
-        cursor = conn.cursor()
+    with get_cursor(commit=True) as cursor:
         today = date.today()
         staff_id = _generate_staff_id(cursor, clean_role, today)
         cursor.execute(
@@ -771,21 +946,25 @@ def add_staff(first_name: str, last_name: str, email: str, role: str) -> int:
             """,
             (staff_id, fname, lname, clean_email, clean_role, today.isoformat()),
         )
-        conn.commit()
         return staff_id
-    except sqlite3.IntegrityError as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(_format_integrity_error(err)) from err
-    except sqlite3.Error as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(f"Staff insert failed: {err}") from err
-    finally:
-        if cursor is not None:
-            cursor.close()
-        if conn is not None:
-            conn.close()
+
+
+def get_staff_by_id(staff_id: int) -> dict | None:
+    # ID'ye göre tek personelin detaylarını getir
+    sql = """
+        SELECT
+            staff_id,
+            first_name,
+            last_name,
+            first_name || ' ' || last_name AS full_name,
+            email,
+            role,
+            hire_date
+        FROM staff
+        WHERE staff_id = ?;
+    """
+    rows = _fetch_all(sql, (staff_id,))
+    return rows[0] if rows else None
 
 
 def update_staff(
@@ -795,14 +974,10 @@ def update_staff(
     email: str = "",
     role: str = "",
 ) -> dict | None:
-    # Personel bilgilerini ve/veya rolünü güncelle (UPDATE)
-    conn = None
-    cursor = None
-    try:
-        conn = get_connection()
-        cursor = conn.cursor()
+    # Personel alanlarını güncelle; görev değişirse YYRNNN ID yenile (ON UPDATE CASCADE)
+    with get_cursor(commit=True) as cursor:
         cursor.execute(
-            "SELECT staff_id, first_name, last_name, email, role FROM staff WHERE staff_id = ?;",
+            "SELECT staff_id, first_name, last_name, email, role, hire_date FROM staff WHERE staff_id = ?;",
             (staff_id,),
         )
         current = cursor.fetchone()
@@ -819,65 +994,41 @@ def update_staff(
         if not new_role:
             raise ValueError(f"Staff role must be one of: {', '.join(VALID_STAFF_ROLES)}.")
 
+        new_id = staff_id
+        if new_role != current["role"]:
+            hire_dt = datetime.strptime(current["hire_date"], "%Y-%m-%d").date()
+            new_id = _generate_staff_id(cursor, new_role, hire_dt)
+
         cursor.execute(
             """
             UPDATE staff
-            SET first_name = ?, last_name = ?, email = ?, role = ?
+            SET staff_id = ?, first_name = ?, last_name = ?, email = ?, role = ?
             WHERE staff_id = ?;
             """,
-            (new_fname, new_lname, new_email, new_role, staff_id),
+            (new_id, new_fname, new_lname, new_email, new_role, staff_id),
         )
-        conn.commit()
         return {
-            "staff_id": staff_id,
+            "old_staff_id": staff_id,
+            "staff_id": new_id,
+            "id_changed": new_id != staff_id,
             "full_name": f"{new_fname} {new_lname}",
             "email": new_email,
             "role": new_role,
+            "hire_date": current["hire_date"],
         }
-    except sqlite3.IntegrityError as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(_format_integrity_error(err)) from err
-    except sqlite3.Error as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(f"Staff update failed: {err}") from err
-    finally:
-        if cursor is not None:
-            cursor.close()
-        if conn is not None:
-            conn.close()
 
 
 def delete_staff(staff_id: int) -> bool:
-    # Personel kaydını sil (DELETE - yabancı anahtar korumalı)
-    conn = None
-    cursor = None
-    try:
-        conn = get_connection()
-        cursor = conn.cursor()
+    # Personeli ID ile sil (işlem kaydı varsa ON DELETE RESTRICT engeller)
+    with get_cursor(commit=True) as cursor:
         cursor.execute("DELETE FROM staff WHERE staff_id = ?;", (staff_id,))
-        conn.commit()
         return cursor.rowcount > 0
-    except sqlite3.IntegrityError as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(_format_integrity_error(err)) from err
-    except sqlite3.Error as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(f"Staff delete failed: {err}") from err
-    finally:
-        if cursor is not None:
-            cursor.close()
-        if conn is not None:
-            conn.close()
 
 
-# --- REZERVASYON VE CEZA ARAMA, MANUEL VE OTOMATİK YÖNETİM ---
+# --- Rezervasyon ve Ceza İşlemleri ---
 
 def search_reservations(keyword: str = "", status: str = "All") -> list[dict]:
-    # Rezervasyonları ID, kitap, üye ve duruma göre parametreli ara
+    # Rezervasyonları ID, üye ID, kitap adı, üye adı ve duruma göre ara
     conditions = []
     params = []
 
@@ -903,7 +1054,9 @@ def search_reservations(keyword: str = "", status: str = "All") -> list[dict]:
     sql = f"""
         SELECT
             r.reservation_id,
+            r.book_id,
             b.title AS book_title,
+            r.member_id,
             m.first_name || ' ' || m.last_name AS member_name,
             r.reservation_date,
             r.expiry_date,
@@ -918,7 +1071,7 @@ def search_reservations(keyword: str = "", status: str = "All") -> list[dict]:
 
 
 def search_fines(keyword: str = "", status: str = "All") -> list[dict]:
-    # Cezaları ID, ödünç ID, üye, kitap ve duruma göre parametreli ara
+    # Cezaları ceza ID, ödünç ID, üye ID, kitap adı, üye adı ve duruma göre ara
     conditions = []
     params = []
 
@@ -946,6 +1099,7 @@ def search_fines(keyword: str = "", status: str = "All") -> list[dict]:
         SELECT
             f.fine_id,
             f.loan_id,
+            f.member_id,
             m.first_name || ' ' || m.last_name AS member_name,
             b.title AS book_title,
             f.amount,
@@ -962,17 +1116,79 @@ def search_fines(keyword: str = "", status: str = "All") -> list[dict]:
     return _fetch_all(sql, tuple(params))
 
 
+def add_reservation(book_id: int, member_id: int, expiry_date: str = "") -> dict:
+    # Uygun üye ve kitap için yeni aktif rezervasyon oluştur
+    with get_cursor(commit=True) as cursor:
+        cursor.execute("SELECT first_name, last_name, status FROM members WHERE member_id = ?;", (member_id,))
+        member = cursor.fetchone()
+        if member is None:
+            raise ValueError(f"Member ID {member_id} not found.")
+        if member["status"] != "Active":
+            raise ValueError("Suspended members cannot place reservations.")
+
+        cursor.execute("SELECT title FROM books WHERE book_id = ?;", (book_id,))
+        book = cursor.fetchone()
+        if book is None:
+            raise ValueError(f"Book ID {book_id} not found.")
+
+        cursor.execute(
+            "SELECT reservation_id FROM reservations WHERE book_id = ? AND member_id = ? AND status = 'Active';",
+            (book_id, member_id),
+        )
+        if cursor.fetchone() is not None:
+            raise ValueError("This member already has an active reservation for the selected book.")
+
+        today = date.today()
+        cleaned_exp = expiry_date.strip()
+        if cleaned_exp:
+            try:
+                exp_dt = datetime.strptime(cleaned_exp, "%Y-%m-%d").date()
+            except ValueError as err:
+                raise ValueError("Expiry date must be in YYYY-MM-DD format.") from err
+            if exp_dt < today:
+                raise ValueError("Expiry date cannot be earlier than the reservation date.")
+        else:
+            exp_dt = today + timedelta(days=7)
+
+        cursor.execute(
+            """
+            INSERT INTO reservations (book_id, member_id, reservation_date, expiry_date, status)
+            VALUES (?, ?, ?, ?, 'Active');
+            """,
+            (book_id, member_id, today.isoformat(), exp_dt.isoformat()),
+        )
+        res_id = int(cursor.lastrowid)
+        return {
+            "reservation_id": res_id,
+            "book_title": book["title"],
+            "member_name": f"{member['first_name']} {member['last_name']}",
+            "reservation_date": today.isoformat(),
+            "expiry_date": exp_dt.isoformat(),
+            "status": "Active",
+        }
+
+
+def delete_reservation(reservation_id: int) -> bool:
+    # Rezervasyon kaydını ID ile sil
+    with get_cursor(commit=True) as cursor:
+        cursor.execute("DELETE FROM reservations WHERE reservation_id = ?;", (reservation_id,))
+        return cursor.rowcount > 0
+
+
+def delete_fine(fine_id: int) -> bool:
+    # Ceza kaydını ID ile sil
+    with get_cursor(commit=True) as cursor:
+        cursor.execute("DELETE FROM fines WHERE fine_id = ?;", (fine_id,))
+        return cursor.rowcount > 0
+
+
 def update_reservation_manual(
     reservation_id: int,
     new_status: str = "",
     new_expiry_date: str = "",
 ) -> dict | None:
-    # Rezervasyon durumunu ve/veya bitiş tarihini manuel güncelle (UPDATE)
-    conn = None
-    cursor = None
-    try:
-        conn = get_connection()
-        cursor = conn.cursor()
+    # Rezervasyon durumunu ve/veya son geçerlilik tarihini güncelle
+    with get_cursor(commit=True) as cursor:
         cursor.execute(
             "SELECT reservation_id, reservation_date, expiry_date, status FROM reservations WHERE reservation_id = ?;",
             (reservation_id,),
@@ -987,35 +1203,25 @@ def update_reservation_manual(
         if not status_val:
             raise ValueError(f"Reservation status must be one of: {', '.join(VALID_RESERVATION_STATUSES)}.")
 
-        # Tarih biçimini doğrula (YYYY-MM-DD)
         try:
-            datetime.strptime(expiry_val, "%Y-%m-%d")
+            exp_dt = datetime.strptime(expiry_val, "%Y-%m-%d").date()
         except ValueError as err:
             raise ValueError("Expiry date must be in YYYY-MM-DD format.") from err
+        res_dt = datetime.strptime(current["reservation_date"], "%Y-%m-%d").date()
+        if exp_dt < res_dt:
+            raise ValueError(
+                f"Expiry date ({expiry_val}) cannot be earlier than reservation date ({current['reservation_date']})."
+            )
 
         cursor.execute(
             "UPDATE reservations SET status = ?, expiry_date = ? WHERE reservation_id = ?;",
             (status_val, expiry_val, reservation_id),
         )
-        conn.commit()
         return {
             "reservation_id": reservation_id,
             "status": status_val,
             "expiry_date": expiry_val,
         }
-    except sqlite3.IntegrityError as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(_format_integrity_error(err)) from err
-    except sqlite3.Error as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(f"Reservation update failed: {err}") from err
-    finally:
-        if cursor is not None:
-            cursor.close()
-        if conn is not None:
-            conn.close()
 
 
 def update_fine_manual(
@@ -1023,12 +1229,8 @@ def update_fine_manual(
     new_status: str = "",
     new_amount: str = "",
 ) -> dict | None:
-    # Ceza durumunu ve/veya tutarını manuel güncelle (UPDATE)
-    conn = None
-    cursor = None
-    try:
-        conn = get_connection()
-        cursor = conn.cursor()
+    # Ceza ödeme durumunu ve/veya tutarını güncelle
+    with get_cursor(commit=True) as cursor:
         cursor.execute(
             "SELECT fine_id, amount, issued_date, paid_date, status FROM fines WHERE fine_id = ?;",
             (fine_id,),
@@ -1051,7 +1253,7 @@ def update_fine_manual(
         else:
             amount_val = float(current["amount"])
 
-        # Ödeme tarihini duruma ve CHECK kısıtına uygun ayarla
+        # paid_date alanını ödeme durumu ve paid_date >= issued_date kısıtıyla uyumlu tut
         today_str = date.today().isoformat()
         if status_val == "Unpaid":
             paid_date_val = None
@@ -1062,53 +1264,32 @@ def update_fine_manual(
             "UPDATE fines SET status = ?, amount = ?, paid_date = ? WHERE fine_id = ?;",
             (status_val, amount_val, paid_date_val, fine_id),
         )
-        conn.commit()
         return {
             "fine_id": fine_id,
             "status": status_val,
             "amount": amount_val,
             "paid_date": paid_date_val or "-",
         }
-    except sqlite3.IntegrityError as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(_format_integrity_error(err)) from err
-    except sqlite3.Error as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(f"Fine update failed: {err}") from err
-    finally:
-        if cursor is not None:
-            cursor.close()
-        if conn is not None:
-            conn.close()
 
 
 def auto_sync_reservations_and_fines() -> dict:
-    # Süresi dolan rezervasyonları ve gecikmiş ödünç cezalarını otomatik güncelle
-    conn = None
-    cursor = None
-    try:
-        conn = get_connection()
-        cursor = conn.cursor()
+    # Süresi geçen rezervasyonları, geciken ödünçleri ve ödenmemiş cezaları senkronize et
+    with get_cursor(commit=True) as cursor:
         today = date.today()
         today_str = today.isoformat()
 
-        # 1. Bitiş tarihi geçmiş aktif rezervasyonları Expired yap
         cursor.execute(
             "UPDATE reservations SET status = 'Expired' WHERE status = 'Active' AND expiry_date < ?;",
             (today_str,),
         )
         expired_reservations = cursor.rowcount
 
-        # 2. Son teslim tarihi geçmiş Borrowed ödünçleri Overdue yap
         cursor.execute(
             "UPDATE loans SET status = 'Overdue' WHERE status = 'Borrowed' AND due_date < ?;",
             (today_str,),
         )
         overdue_marked = cursor.rowcount
 
-        # 3. Gecikmiş ödünçler için cezaları otomatik hesapla / güncelle
         cursor.execute(
             "SELECT loan_id, member_id, due_date FROM loans WHERE status = 'Overdue' AND return_date IS NULL;"
         )
@@ -1137,18 +1318,110 @@ def auto_sync_reservations_and_fines() -> dict:
                 )
                 fines_synced += 1
 
-        conn.commit()
         return {
             "expired_reservations": expired_reservations,
             "overdue_marked": overdue_marked,
             "fines_synced": fines_synced,
         }
-    except sqlite3.Error as err:
-        if conn is not None:
-            conn.rollback()
-        raise DatabaseError(f"Auto-sync failed: {err}") from err
-    finally:
-        if cursor is not None:
-            cursor.close()
-        if conn is not None:
-            conn.close()
+
+
+# --- GROUP BY Özet Analitik Rapor Sorguları ---
+
+REPORT_SQL_CATEGORY = """SELECT
+    c.category_id,
+    c.category_name,
+    COUNT(b.book_id) AS title_count,
+    COALESCE(SUM(b.total_copies), 0) AS total_copies,
+    COALESCE(SUM(b.available_copies), 0) AS available_copies,
+    COALESCE(SUM(COALESCE(lc.loan_count, 0)), 0) AS total_loans,
+    ROUND(COALESCE(AVG(b.total_copies), 0), 1) AS avg_copies
+FROM categories c
+LEFT JOIN books b ON c.category_id = b.category_id
+LEFT JOIN (
+    SELECT book_id, COUNT(loan_id) AS loan_count
+    FROM loans
+    GROUP BY book_id
+) lc ON b.book_id = lc.book_id
+GROUP BY c.category_id, c.category_name
+ORDER BY total_loans DESC, title_count DESC;"""
+
+REPORT_SQL_TIER = """SELECT
+    m.membership_tier,
+    COUNT(m.member_id) AS member_count,
+    SUM(CASE WHEN m.status = 'Active' THEN 1 ELSE 0 END) AS active_members,
+    COALESCE(SUM(COALESCE(ls.loan_count, 0)), 0) AS total_loans,
+    COALESCE(SUM(COALESCE(ls.overdue_count, 0)), 0) AS overdue_loans,
+    ROUND(COALESCE(AVG(COALESCE(ls.loan_count, 0)), 0), 2) AS avg_loans,
+    ROUND(COALESCE(SUM(COALESCE(fs.total_fines, 0)), 0), 2) AS total_fines,
+    ROUND(COALESCE(SUM(COALESCE(fs.unpaid_fines, 0)), 0), 2) AS unpaid_fines
+FROM members m
+LEFT JOIN (
+    SELECT
+        member_id,
+        COUNT(loan_id) AS loan_count,
+        SUM(CASE WHEN status = 'Overdue' THEN 1 ELSE 0 END) AS overdue_count
+    FROM loans
+    GROUP BY member_id
+) ls ON m.member_id = ls.member_id
+LEFT JOIN (
+    SELECT
+        member_id,
+        SUM(amount) AS total_fines,
+        SUM(CASE WHEN status = 'Unpaid' THEN amount ELSE 0 END) AS unpaid_fines
+    FROM fines
+    GROUP BY member_id
+) fs ON m.member_id = fs.member_id
+GROUP BY m.membership_tier
+ORDER BY total_loans DESC;"""
+
+REPORT_SQL_STAFF = """SELECT
+    s.staff_id,
+    s.first_name || ' ' || s.last_name AS staff_name,
+    s.role,
+    COUNT(l.loan_id) AS loans_processed,
+    SUM(CASE WHEN l.status = 'Borrowed' THEN 1 ELSE 0 END) AS active_loans,
+    SUM(CASE WHEN l.status = 'Returned' THEN 1 ELSE 0 END) AS returned_loans,
+    SUM(CASE WHEN l.status = 'Overdue' THEN 1 ELSE 0 END) AS overdue_loans,
+    ROUND(COALESCE(SUM(f.amount), 0), 2) AS related_fines
+FROM staff s
+LEFT JOIN loans l ON s.staff_id = l.staff_id
+LEFT JOIN fines f ON l.loan_id = f.loan_id
+GROUP BY s.staff_id, s.first_name, s.last_name, s.role
+ORDER BY loans_processed DESC, s.staff_id ASC;"""
+
+REPORT_SQL_TOP_BOOKS = """SELECT
+    b.book_id,
+    b.title,
+    a.first_name || ' ' || a.last_name AS author_name,
+    c.category_name,
+    COUNT(l.loan_id) AS borrow_count,
+    b.available_copies || '/' || b.total_copies AS stock
+FROM books b
+INNER JOIN authors a ON b.author_id = a.author_id
+INNER JOIN categories c ON b.category_id = c.category_id
+LEFT JOIN loans l ON b.book_id = l.book_id
+GROUP BY b.book_id, b.title, author_name, c.category_name, b.available_copies, b.total_copies
+ORDER BY borrow_count DESC, b.title ASC
+LIMIT ?;"""
+
+
+def get_category_summary_report() -> list[dict]:
+    # Kategori bazında kitap, kopya ve ödünç toplamlarını getir
+    return _fetch_all(REPORT_SQL_CATEGORY)
+
+
+def get_membership_tier_report() -> list[dict]:
+    # Üyelik türü bazında üye sayısı, ödünç etkinliği ve ceza toplamlarını getir
+    return _fetch_all(REPORT_SQL_TIER)
+
+
+def get_staff_workload_report() -> list[dict]:
+    # Personel bazında işlenen ödünç ve ilişkili ceza toplamlarını getir
+    return _fetch_all(REPORT_SQL_STAFF)
+
+
+def get_top_borrowed_books_report(limit: int = 10) -> list[dict]:
+    # En çok ödünç alınan kitapları azalan sırayla getir
+    if limit < 1:
+        raise ValueError("Limit must be at least 1.")
+    return _fetch_all(REPORT_SQL_TOP_BOOKS, (int(limit),))
