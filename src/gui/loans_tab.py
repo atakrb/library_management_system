@@ -5,7 +5,6 @@ from typing import Callable
 from PySide6.QtCore import QDate, QSize, Qt
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
-    QCheckBox,
     QComboBox,
     QCompleter,
     QDateEdit,
@@ -26,10 +25,13 @@ from src.gui.animations import AnimatedDialog
 from src.gui.i18n import gt, gval
 from src.gui.icons import fa_icon, serif_font
 from src.gui.theme import (
+    ModernCheckBox,
+    TableSelectionBar,
     add_menu_action,
     ask_confirm,
     attach_context_menu,
     btn_label,
+    enable_checkbox_column,
     make_item,
     make_status_item,
     make_table,
@@ -40,7 +42,7 @@ from src.gui.theme import (
 
 
 def _setup_searchable_combo(combo: QComboBox) -> None:
-    # Çok kayıtlı açılır listelerde yazarak filtreleme (contains) desteği ekle
+    # Çok kayıtlı açılır listelerde yazarak filtreleme (contains) desteği ekle ve metni başa hizala
     combo.setEditable(True)
     combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
     completer = combo.completer()
@@ -48,6 +50,15 @@ def _setup_searchable_combo(combo: QComboBox) -> None:
         completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
         completer.setFilterMode(Qt.MatchFlag.MatchContains)
         completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+    line_edit = combo.lineEdit()
+    if line_edit is not None:
+        combo.currentIndexChanged.connect(lambda _i, le=line_edit: le.setCursorPosition(0))
+
+
+def _reset_combo_cursor(combo: QComboBox) -> None:
+    line_edit = combo.lineEdit()
+    if line_edit is not None:
+        line_edit.setCursorPosition(0)
 
 
 def _resolve_combo_id(combo: QComboBox, field_label: str) -> int:
@@ -112,10 +123,12 @@ class CheckoutDialog(AnimatedDialog):
                 f"#{s['staff_id']} - {s['full_name']} ({gval(s['role'])})",
                 int(s["staff_id"]),
             )
+        for cb in (self.book_cb, self.member_cb, self.staff_cb):
+            _reset_combo_cursor(cb)
 
         due_row = QHBoxLayout()
         due_row.setSpacing(8)
-        self.custom_due_chk = QCheckBox(gt("use_custom_date"))
+        self.custom_due_chk = ModernCheckBox(gt("use_custom_date"))
         self.due_date_edit = QDateEdit()
         self.due_date_edit.setCalendarPopup(True)
         self.due_date_edit.setDisplayFormat("yyyy-MM-dd")
@@ -129,6 +142,7 @@ class CheckoutDialog(AnimatedDialog):
         presets_row.setSpacing(6)
         for days, key in ((7, "co_preset_7"), (15, "co_preset_15"), (30, "co_preset_30")):
             p_btn = QPushButton(btn_label(gt(key)))
+            p_btn.setAutoDefault(False)
             p_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             p_btn.clicked.connect(lambda _c=False, d=days: self._apply_due_preset(d))
             presets_row.addWidget(p_btn)
@@ -149,10 +163,12 @@ class CheckoutDialog(AnimatedDialog):
         btns = QHBoxLayout()
         btns.addStretch()
         cancel_btn = QPushButton(gt("btn_cancel"))
+        cancel_btn.setAutoDefault(False)
         cancel_btn.clicked.connect(self.reject)
 
         save_btn = QPushButton(btn_label(gt("loans_btn_checkout")))
         save_btn.setObjectName("PrimaryBtn")
+        save_btn.setDefault(True)
         save_btn.setIcon(fa_icon("hand-holding", "#FAF7F0", 13))
         save_btn.clicked.connect(self._on_submit)
         btns.addWidget(cancel_btn)
@@ -237,6 +253,7 @@ class ReturnPickerDialog(AnimatedDialog):
                 f"#{l['loan_id']} - {l['book_title']} • {l['member_name']} ({gval(l['status'])}, Due: {l['due_date']})",
                 int(l["loan_id"]),
             )
+        _reset_combo_cursor(self.loan_cb)
 
         lbl = QLabel(gt("ret_f_loan") + " *")
         lbl.setObjectName("FieldLabel")
@@ -246,10 +263,12 @@ class ReturnPickerDialog(AnimatedDialog):
         btns = QHBoxLayout()
         btns.addStretch()
         cancel_btn = QPushButton(gt("btn_cancel"))
+        cancel_btn.setAutoDefault(False)
         cancel_btn.clicked.connect(self.reject)
 
         ok_btn = QPushButton(btn_label(gt("loans_btn_return")))
         ok_btn.setObjectName("SuccessBtn")
+        ok_btn.setDefault(True)
         ok_btn.setIcon(fa_icon("rotate-left", "#FAF7F0", 13))
         ok_btn.clicked.connect(self._on_pick)
         btns.addWidget(cancel_btn)
@@ -354,9 +373,17 @@ class LoansTab(QWidget):
         table_card.setObjectName("Card")
         t_lay = QVBoxLayout(table_card)
         t_lay.setContentsMargins(12, 12, 12, 12)
-        self.table = make_table(8, stretch_cols=(1, 2, 3))
-        self.table.itemDoubleClicked.connect(lambda _item: self._on_return_selected_only())
+        t_lay.setSpacing(8)
+        self.table = make_table(9, stretch_cols=(2, 3, 4))
+        enable_checkbox_column(self.table)
+        self.table.cellDoubleClicked.connect(self._on_row_double_clicked)
         attach_context_menu(self.table, self._build_context_menu)
+
+        self.sel_bar = TableSelectionBar(self.table)
+        self.sel_bar.add_bulk_action(
+            "sel_bulk_return", "rotate-left", self._on_bulk_return_loans, "SuccessBtn", "#FFFFFF"
+        )
+        t_lay.addWidget(self.sel_bar)
         t_lay.addWidget(self.table, 1)
         root.addWidget(table_card, 1)
 
@@ -366,13 +393,13 @@ class LoansTab(QWidget):
             add_menu_action(
                 menu,
                 gt("loans_btn_return"),
-                fa_icon("rotate-left", "#2D5A3C", 13),
+                fa_icon("rotate-left", "#447454", 13),
                 self._on_return,
             )
         add_menu_action(
             menu,
             gt("loans_btn_checkout"),
-            fa_icon("hand-holding", "#214234", 13),
+            fa_icon("hand-holding", "#5B4431", 13),
             self._on_checkout,
         )
 
@@ -397,6 +424,7 @@ class LoansTab(QWidget):
 
         self.table.setHorizontalHeaderLabels(
             [
+                "",
                 gt("col_loan_id"),
                 gt("col_title"),
                 gt("col_member"),
@@ -407,6 +435,7 @@ class LoansTab(QWidget):
                 gt("col_status"),
             ]
         )
+        self.sel_bar.retranslate_ui()
         self._updating_filters = False
         self.refresh_data()
 
@@ -431,21 +460,23 @@ class LoansTab(QWidget):
 
             self.table.setSortingEnabled(False)
             self.table.setRowCount(len(rows))
+            self.sel_bar.clear_rows()
             for idx, r in enumerate(rows):
                 lid = int(r["loan_id"])
+                self.sel_bar.attach_row_checkbox(idx, lid)
                 self.table.setItem(
                     idx,
-                    0,
+                    1,
                     make_item(f"#{lid}", Qt.AlignmentFlag.AlignCenter, bold=True, user_data=lid),
                 )
-                self.table.setItem(idx, 1, make_item(r["book_title"], bold=True, serif=True))
-                self.table.setItem(idx, 2, make_item(r["member_name"]))
-                self.table.setItem(idx, 3, make_item(r["staff_name"]))
-                self.table.setItem(idx, 4, make_item(r["loan_date"], Qt.AlignmentFlag.AlignCenter))
-                due_color = "#962B1F" if r["status"] == "Overdue" else None
+                self.table.setItem(idx, 2, make_item(r["book_title"], bold=True, serif=True))
+                self.table.setItem(idx, 3, make_item(r["member_name"]))
+                self.table.setItem(idx, 4, make_item(r["staff_name"]))
+                self.table.setItem(idx, 5, make_item(r["loan_date"], Qt.AlignmentFlag.AlignCenter))
+                due_color = "#B34B3E" if r["status"] == "Overdue" else None
                 self.table.setItem(
                     idx,
-                    5,
+                    6,
                     make_item(
                         r["due_date"],
                         Qt.AlignmentFlag.AlignCenter,
@@ -455,13 +486,13 @@ class LoansTab(QWidget):
                 )
                 self.table.setItem(
                     idx,
-                    6,
+                    7,
                     make_item(r["return_date"], Qt.AlignmentFlag.AlignCenter),
                 )
-                self.table.setItem(idx, 7, make_status_item(r["status"]))
+                self.table.setItem(idx, 8, make_status_item(r["status"]))
 
             self.table.setSortingEnabled(True)
-            self.table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
+            self.table.sortByColumn(1, Qt.SortOrder.AscendingOrder)
         except (ValueError, DatabaseError) as err:
             show_error(self, gt("err_db_title"), str(err))
 
@@ -470,15 +501,31 @@ class LoansTab(QWidget):
         if dlg.exec() and dlg.saved:
             self.global_refresh_cb()
 
+    def _on_row_double_clicked(self, row: int, _col: int) -> None:
+        self.sel_bar.select_only_row(row)
+        self._on_return_selected_only()
+
     def _selected_loan_row(self) -> dict | None:
-        row = self.table.currentRow()
-        if row < 0:
+        lid = self.sel_bar.active_id()
+        if lid is None:
             return None
-        item = self.table.item(row, 0)
-        if item is None:
-            return None
-        lid = int(item.data(Qt.ItemDataRole.UserRole))
         return self._rows_cache.get(lid)
+
+    def _on_bulk_return_loans(self, ids: list[int]) -> None:
+        if not ids:
+            return
+        if not ask_confirm(self, gt("ret_confirm_t"), f"{gt('sel_bulk_return')} ({len(ids)})?"):
+            return
+        ok, fail = 0, 0
+        for lid in ids:
+            try:
+                queries.return_book(lid)
+                ok += 1
+            except (ValueError, DatabaseError):
+                fail += 1
+        self.global_refresh_cb()
+        msg = gt("sel_bulk_partial_m", ok=ok, fail=fail) if fail else gt("sel_bulk_done_m", ok=ok)
+        show_info(self, gt("sel_bulk_done_t"), msg)
 
     def _on_return_selected_only(self) -> None:
         sel = self._selected_loan_row()
@@ -486,8 +533,17 @@ class LoansTab(QWidget):
             self._execute_return(sel)
 
     def _on_return(self) -> None:
-        sel = self._selected_loan_row()
-        if sel is not None and sel["status"] != "Returned":
+        ids = self.sel_bar.selected_ids()
+        if len(ids) > 1:
+            self._on_bulk_return_loans(ids)
+            return
+        if len(ids) == 1:
+            sel = self._rows_cache.get(ids[0])
+            if sel is None:
+                return
+            if sel["status"] == "Returned":
+                show_warning(self, gt("ret_dlg_title"), gt("ret_already_returned_m"))
+                return
             if ask_confirm(
                 self,
                 gt("ret_confirm_t"),
@@ -502,7 +558,7 @@ class LoansTab(QWidget):
                 self._execute_return(sel)
             return
 
-        # Seçili aktif satır yoksa aktif/gecikmiş ödünç seçici aç
+        # İşaretli satır yoksa aktif/gecikmiş ödünç seçici aç
         active_loans = [
             r for r in queries.list_loans() if r["status"] in ("Borrowed", "Overdue")
         ]

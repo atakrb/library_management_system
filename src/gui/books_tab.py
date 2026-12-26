@@ -24,9 +24,11 @@ from src.gui.animations import AnimatedDialog
 from src.gui.i18n import gt, gval
 from src.gui.icons import fa_icon, serif_font
 from src.gui.theme import (
+    TableSelectionBar,
     add_menu_action,
     ask_confirm,
     attach_context_menu,
+    enable_checkbox_column,
     make_item,
     make_table,
     show_error,
@@ -74,10 +76,12 @@ class AuthorDialog(AnimatedDialog):
         btns = QHBoxLayout()
         btns.addStretch()
         cancel_btn = QPushButton(gt("btn_cancel"))
+        cancel_btn.setAutoDefault(False)
         cancel_btn.clicked.connect(self.reject)
 
         save_btn = QPushButton(gt("btn_save"))
         save_btn.setObjectName("PrimaryBtn")
+        save_btn.setDefault(True)
         save_btn.setIcon(fa_icon("check", "#FAF7F0", 13))
         save_btn.clicked.connect(self._on_save)
         btns.addWidget(cancel_btn)
@@ -142,10 +146,12 @@ class CategoryDialog(AnimatedDialog):
         btns = QHBoxLayout()
         btns.addStretch()
         cancel_btn = QPushButton(gt("btn_cancel"))
+        cancel_btn.setAutoDefault(False)
         cancel_btn.clicked.connect(self.reject)
 
         save_btn = QPushButton(gt("btn_save"))
         save_btn.setObjectName("PrimaryBtn")
+        save_btn.setDefault(True)
         save_btn.setIcon(fa_icon("check", "#FAF7F0", 13))
         save_btn.clicked.connect(self._on_save)
         btns.addWidget(cancel_btn)
@@ -217,7 +223,8 @@ class BookFormDialog(AnimatedDialog):
         author_row.setSpacing(6)
         self.author_cb = QComboBox()
         btn_new_author = QPushButton()
-        btn_new_author.setIcon(fa_icon("plus", "#214234", 12))
+        btn_new_author.setAutoDefault(False)
+        btn_new_author.setIcon(fa_icon("plus", "#5B4431", 12))
         btn_new_author.setToolTip(gt("books_btn_author"))
         btn_new_author.setFixedWidth(36)
         btn_new_author.clicked.connect(self._on_quick_author)
@@ -229,7 +236,8 @@ class BookFormDialog(AnimatedDialog):
         cat_row.setSpacing(6)
         self.cat_cb = QComboBox()
         btn_new_cat = QPushButton()
-        btn_new_cat.setIcon(fa_icon("plus", "#214234", 12))
+        btn_new_cat.setAutoDefault(False)
+        btn_new_cat.setIcon(fa_icon("plus", "#5B4431", 12))
         btn_new_cat.setToolTip(gt("books_btn_category"))
         btn_new_cat.setFixedWidth(36)
         btn_new_cat.clicked.connect(self._on_quick_category)
@@ -282,10 +290,12 @@ class BookFormDialog(AnimatedDialog):
         btns = QHBoxLayout()
         btns.addStretch()
         cancel_btn = QPushButton(gt("btn_cancel"))
+        cancel_btn.setAutoDefault(False)
         cancel_btn.clicked.connect(self.reject)
 
         save_btn = QPushButton(gt("btn_save"))
         save_btn.setObjectName("PrimaryBtn")
+        save_btn.setDefault(True)
         save_btn.setIcon(fa_icon("check", "#FAF7F0", 13))
         save_btn.clicked.connect(self._on_save)
         btns.addWidget(cancel_btn)
@@ -387,10 +397,12 @@ class BooksTab(QWidget):
     def __init__(
         self,
         global_refresh_cb: Callable[[], None],
+        can_delete: bool = True,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self.global_refresh_cb = global_refresh_cb
+        self.can_delete = can_delete
         self._updating_filters = False
         self._rows_cache: dict[int, dict] = {}
         self._build_ui()
@@ -436,7 +448,7 @@ class BooksTab(QWidget):
         self.btn_add.clicked.connect(self._on_add_book)
 
         self.btn_edit = QPushButton()
-        self.btn_edit.setIcon(fa_icon("pen-to-square", "#214234", 13))
+        self.btn_edit.setIcon(fa_icon("pen-to-square", "#5B4431", 13))
         self.btn_edit.setIconSize(QSize(14, 14))
         self.btn_edit.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_edit.clicked.connect(self._on_edit_book)
@@ -450,6 +462,7 @@ class BooksTab(QWidget):
 
         for b in (self.btn_author, self.btn_category, self.btn_add, self.btn_edit, self.btn_del):
             header_row.addWidget(b)
+        self.btn_del.setVisible(self.can_delete)
 
         root.addLayout(header_row)
 
@@ -496,17 +509,27 @@ class BooksTab(QWidget):
         table_card.setObjectName("Card")
         t_lay = QVBoxLayout(table_card)
         t_lay.setContentsMargins(12, 12, 12, 12)
+        t_lay.setSpacing(8)
 
-        self.table = make_table(9, stretch_cols=(2, 3))
-        self.table.itemDoubleClicked.connect(lambda _item: self._on_edit_book())
+        self.table = make_table(10, stretch_cols=(3, 4))
+        enable_checkbox_column(self.table)
+        self.table.cellDoubleClicked.connect(self._on_row_double_clicked)
         attach_context_menu(self.table, self._build_context_menu)
+
+        self.sel_bar = TableSelectionBar(self.table)
+        if self.can_delete:
+            self.sel_bar.add_bulk_action(
+                "sel_bulk_del", "trash-can", self._on_bulk_delete_books, "DangerBtn", "#FFFFFF"
+            )
+        t_lay.addWidget(self.sel_bar)
         t_lay.addWidget(self.table, 1)
         root.addWidget(table_card, 1)
 
     def _build_context_menu(self, menu: QMenu) -> None:
-        add_menu_action(menu, gt("books_btn_edit"), fa_icon("pen-to-square", "#214234", 13), self._on_edit_book)
-        menu.addSeparator()
-        add_menu_action(menu, gt("books_btn_del"), fa_icon("trash-can", "#8E2F24", 13), self._on_delete_book)
+        add_menu_action(menu, gt("books_btn_edit"), fa_icon("pen-to-square", "#5B4431", 13), self._on_edit_book)
+        if self.can_delete:
+            menu.addSeparator()
+            add_menu_action(menu, gt("books_btn_del"), fa_icon("trash-can", "#B34B3E", 13), self._on_delete_book)
 
     def retranslate_ui(self) -> None:
         self._updating_filters = True
@@ -534,6 +557,7 @@ class BooksTab(QWidget):
 
         self.table.setHorizontalHeaderLabels(
             [
+                "",
                 gt("col_id"),
                 gt("col_isbn"),
                 gt("col_title"),
@@ -545,6 +569,7 @@ class BooksTab(QWidget):
                 gt("col_stock"),
             ]
         )
+        self.sel_bar.retranslate_ui()
         self._updating_filters = False
         self.refresh_data()
 
@@ -589,21 +614,23 @@ class BooksTab(QWidget):
 
             self.table.setSortingEnabled(False)
             self.table.setRowCount(len(rows))
+            self.sel_bar.clear_rows()
             for idx, r in enumerate(rows):
                 bid = int(r["book_id"])
+                self.sel_bar.attach_row_checkbox(idx, bid)
                 self.table.setItem(
                     idx,
-                    0,
+                    1,
                     make_item(str(bid), Qt.AlignmentFlag.AlignCenter, bold=True, user_data=bid),
                 )
-                self.table.setItem(idx, 1, make_item(r["isbn"]))
-                self.table.setItem(idx, 2, make_item(r["title"], bold=True, serif=True))
-                self.table.setItem(idx, 3, make_item(r["author_name"]))
-                self.table.setItem(idx, 4, make_item(r["category_name"]))
-                self.table.setItem(idx, 5, make_item(r["publisher"] or "-"))
+                self.table.setItem(idx, 2, make_item(r["isbn"]))
+                self.table.setItem(idx, 3, make_item(r["title"], bold=True, serif=True))
+                self.table.setItem(idx, 4, make_item(r["author_name"]))
+                self.table.setItem(idx, 5, make_item(r["category_name"]))
+                self.table.setItem(idx, 6, make_item(r["publisher"] or "-"))
                 self.table.setItem(
                     idx,
-                    6,
+                    7,
                     make_item(
                         str(r["publication_year"] or "-"),
                         Qt.AlignmentFlag.AlignCenter,
@@ -611,7 +638,7 @@ class BooksTab(QWidget):
                 )
                 self.table.setItem(
                     idx,
-                    7,
+                    8,
                     make_item(r["shelf_location"] or "-", Qt.AlignmentFlag.AlignCenter),
                 )
 
@@ -619,10 +646,10 @@ class BooksTab(QWidget):
                 stock_txt = (
                     f"{r['stock']} ({gt('out_short')})" if avail_c == 0 else str(r["stock"])
                 )
-                stock_color = "#962B1F" if avail_c == 0 else "#245C38"
+                stock_color = "#B34B3E" if avail_c == 0 else "#447454"
                 self.table.setItem(
                     idx,
-                    8,
+                    9,
                     make_item(
                         stock_txt,
                         Qt.AlignmentFlag.AlignCenter,
@@ -631,20 +658,35 @@ class BooksTab(QWidget):
                     ),
                 )
             self.table.setSortingEnabled(True)
-            self.table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
+            self.table.sortByColumn(1, Qt.SortOrder.AscendingOrder)
         except (ValueError, DatabaseError) as err:
             show_error(self, gt("err_db_title"), str(err))
 
-    def _selected_book(self) -> dict | None:
-        row = self.table.currentRow()
-        if row < 0:
-            show_warning(self, gt("sel_required_t"), gt("sel_required_m"))
+    def _on_row_double_clicked(self, row: int, _col: int) -> None:
+        self.sel_bar.select_only_row(row)
+        self._on_edit_book()
+
+    def _selected_single_book(self) -> dict | None:
+        bid = self.sel_bar.require_single_id(self)
+        if bid is None:
             return None
-        item = self.table.item(row, 0)
-        if item is None:
-            return None
-        bid = int(item.data(Qt.ItemDataRole.UserRole))
         return self._rows_cache.get(bid) or queries.get_book_by_id(bid)
+
+    def _on_bulk_delete_books(self, ids: list[int]) -> None:
+        if not ids:
+            return
+        if not ask_confirm(self, gt("book_del_t"), f"{gt('sel_bulk_del')} ({len(ids)})?"):
+            return
+        ok, fail = 0, 0
+        for bid in ids:
+            try:
+                queries.delete_book(bid)
+                ok += 1
+            except DatabaseError:
+                fail += 1
+        self.global_refresh_cb()
+        msg = gt("sel_bulk_partial_m", ok=ok, fail=fail) if fail else gt("sel_bulk_done_m", ok=ok)
+        show_info(self, gt("sel_bulk_done_t"), msg)
 
     def _on_new_author(self) -> None:
         dlg = AuthorDialog(self)
@@ -662,7 +704,7 @@ class BooksTab(QWidget):
             self.global_refresh_cb()
 
     def _on_edit_book(self) -> None:
-        book = self._selected_book()
+        book = self._selected_single_book()
         if book is None:
             return
         dlg = BookFormDialog(book=book, parent=self)
@@ -670,7 +712,14 @@ class BooksTab(QWidget):
             self.global_refresh_cb()
 
     def _on_delete_book(self) -> None:
-        book = self._selected_book()
+        ids = self.sel_bar.require_ids(self)
+        if not ids:
+            return
+        if len(ids) > 1:
+            self._on_bulk_delete_books(ids)
+            return
+        bid = ids[0]
+        book = self._rows_cache.get(bid) or queries.get_book_by_id(bid)
         if book is None:
             return
         if not ask_confirm(

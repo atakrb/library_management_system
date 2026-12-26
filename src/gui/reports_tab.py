@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QPlainTextEdit,
     QPushButton,
@@ -48,14 +49,16 @@ from src.gui.i18n import gt, gval
 from src.gui.icons import fa_icon, sans_font, serif_font
 from src.gui.theme import (
     KpiCard,
+    TOKENS,
     btn_label,
     make_item,
     make_table,
+    segment_button_style,
     show_error,
     show_info,
 )
 
-ARCHIVAL_CHART_COLORS = ("#214234", "#B07D32", "#8E2F24", "#5A4634", "#3B6E52", "#7A631D")
+CHART_COLORS = ("#5B4431", "#B08247", "#447454", "#B34B3E", "#8A7D70", "#C8A679")
 
 
 class SqlHighlighter(QSyntaxHighlighter):
@@ -89,15 +92,15 @@ class SqlHighlighter(QSyntaxHighlighter):
     def __init__(self, parent) -> None:
         super().__init__(parent)
         self.kw_fmt = QTextCharFormat()
-        self.kw_fmt.setForeground(QColor("#214234"))
+        self.kw_fmt.setForeground(QColor("#5B4431"))
         self.kw_fmt.setFontWeight(QFont.Weight.Bold)
 
         self.fn_fmt = QTextCharFormat()
-        self.fn_fmt.setForeground(QColor("#9E6B25"))
+        self.fn_fmt.setForeground(QColor("#B08247"))
         self.fn_fmt.setFontWeight(QFont.Weight.Bold)
 
         self.str_fmt = QTextCharFormat()
-        self.str_fmt.setForeground(QColor("#8E2F24"))
+        self.str_fmt.setForeground(QColor("#B34B3E"))
 
     def highlightBlock(self, text: str) -> None:
         for kw in self.KEYWORDS:
@@ -143,13 +146,13 @@ class ReportsTab(QWidget):
 
         self.btn_sql = QPushButton()
         self.btn_sql.setCheckable(True)
-        self.btn_sql.setIcon(fa_icon("code", "#214234", 13))
+        self.btn_sql.setIcon(fa_icon("code", "#5B4431", 13))
         self.btn_sql.setIconSize(QSize(14, 14))
         self.btn_sql.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_sql.toggled.connect(self._on_toggle_sql)
 
         self.btn_csv = QPushButton()
-        self.btn_csv.setIcon(fa_icon("file-csv", "#214234", 13))
+        self.btn_csv.setIcon(fa_icon("file-csv", "#5B4431", 13))
         self.btn_csv.setIconSize(QSize(14, 14))
         self.btn_csv.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_csv.clicked.connect(self._on_export_csv)
@@ -169,10 +172,10 @@ class ReportsTab(QWidget):
         # 4 Özet Analitik KPI Kartı
         kpi_row = QHBoxLayout()
         kpi_row.setSpacing(12)
-        self.kpi_cats = KpiCard("tags", accent_hex="#214234", badge_bg="#E8EFEA")
-        self.kpi_volume = KpiCard("right-left", accent_hex="#9A661F", badge_bg="#F6ECDA")
-        self.kpi_fines = KpiCard("coins", accent_hex="#8E2F24", badge_bg="#F5E6E4")
-        self.kpi_avg = KpiCard("chart-bar", accent_hex="#5A4634", badge_bg="#EFE9DF")
+        self.kpi_cats = KpiCard("tags", accent_hex="#5B4431", badge_bg="#F5EFE6")
+        self.kpi_volume = KpiCard("right-left", accent_hex="#B08247", badge_bg="#F8F1E4")
+        self.kpi_fines = KpiCard("coins", accent_hex="#B34B3E", badge_bg="#F9ECEA")
+        self.kpi_avg = KpiCard("chart-bar", accent_hex="#447454", badge_bg="#EEF4F0")
         for c in (self.kpi_cats, self.kpi_volume, self.kpi_fines, self.kpi_avg):
             kpi_row.addWidget(c, 1)
         root.addLayout(kpi_row)
@@ -241,9 +244,9 @@ class ReportsTab(QWidget):
 
         self.main_splitter.addWidget(table_card)
         self.main_splitter.addWidget(chart_card)
-        self.main_splitter.setStretchFactor(0, 11)
+        self.main_splitter.setStretchFactor(0, 12)
         self.main_splitter.setStretchFactor(1, 9)
-        self.main_splitter.setSizes([610, 440])
+        self.main_splitter.setSizes([700, 470])
         root.addWidget(self.main_splitter, 1)
 
         # Açılır/Kapanır Sözdizimi Vurgulu SQL Sorgu Kutusu
@@ -268,21 +271,13 @@ class ReportsTab(QWidget):
         self._style_mode_buttons()
 
     def _style_mode_buttons(self) -> None:
-        active_css = (
-            "background-color: #214234; color: #FAF7F0; border: 1px solid #173025; "
-            "padding: 8px 14px; border-radius: 7px; font-weight: 700;"
-        )
-        idle_css = (
-            "background-color: #FCF9F4; color: #3D3630; border: 1px solid #CFC5B4; "
-            "padding: 8px 14px; border-radius: 7px; font-weight: 600;"
-        )
         for idx, btn in enumerate(
             (self.btn_m_cat, self.btn_m_tier, self.btn_m_staff, self.btn_m_top)
         ):
             is_sel = idx == self._current_mode
-            btn.setStyleSheet(active_css if is_sel else idle_css)
+            btn.setStyleSheet(segment_button_style(is_sel))
             ic_name = btn.property("ic_name")
-            btn.setIcon(fa_icon(ic_name, "#FAF7F0" if is_sel else "#214234", 13))
+            btn.setIcon(fa_icon(ic_name, "#5B4431" if is_sel else "#8A7D70", 14))
 
         is_top = self._current_mode == 3
         self.limit_lbl.setVisible(is_top)
@@ -356,17 +351,20 @@ class ReportsTab(QWidget):
             show_error(self, gt("err_db_title"), str(err))
 
     def _reset_table_columns(self, headers: list[str], stretch_cols: tuple[int, ...]) -> None:
-        from PySide6.QtWidgets import QHeaderView
-
         self._current_headers = headers
         self.table.setSortingEnabled(False)
         self.table.clear()
         self.table.setColumnCount(len(headers))
         self.table.setHorizontalHeaderLabels(headers)
         hdr = self.table.horizontalHeader()
-        hdr.setStretchLastSection(True)
+        hdr.setStretchLastSection(False)
         for col in range(len(headers)):
-            hdr.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+            mode = (
+                QHeaderView.ResizeMode.Stretch
+                if col in stretch_cols
+                else QHeaderView.ResizeMode.ResizeToContents
+            )
+            hdr.setSectionResizeMode(col, mode)
 
     def _prepare_chart(self, title: str) -> QChart:
         new_chart = QChart()
@@ -420,10 +418,10 @@ class ReportsTab(QWidget):
                 idx, 2, make_item(vals[2], Qt.AlignmentFlag.AlignCenter, user_data=int(r["total_copies"]))
             )
             self.table.setItem(
-                idx, 3, make_item(vals[3], Qt.AlignmentFlag.AlignCenter, color_hex="#245C38", bold=True, user_data=int(r["available_copies"]))
+                idx, 3, make_item(vals[3], Qt.AlignmentFlag.AlignCenter, color_hex=TOKENS["sage"], bold=True, user_data=int(r["available_copies"]))
             )
             self.table.setItem(
-                idx, 4, make_item(vals[4], Qt.AlignmentFlag.AlignCenter, color_hex="#875A19", bold=True, user_data=int(r["total_loans"]))
+                idx, 4, make_item(vals[4], Qt.AlignmentFlag.AlignCenter, color_hex=TOKENS["amber"], bold=True, user_data=int(r["total_loans"]))
             )
             self.table.setItem(
                 idx, 5, make_item(vals[5], Qt.AlignmentFlag.AlignCenter, user_data=float(r["avg_copies"]))
@@ -434,9 +432,9 @@ class ReportsTab(QWidget):
         # QtCharts: Kategori Kopya vs Ödünç Yatay Çubuk Grafiği
         self._prepare_chart(gt("rep_chart_cat"))
         set_copies = QBarSet(gt("rep_series_copies"))
-        set_copies.setColor(QColor("#214234"))
+        set_copies.setColor(QColor("#5B4431"))
         set_loans = QBarSet(gt("rep_series_loans"))
-        set_loans.setColor(QColor("#C89B53"))
+        set_loans.setColor(QColor("#C8A679"))
 
         cats: list[str] = []
         max_val = 1
@@ -500,12 +498,12 @@ class ReportsTab(QWidget):
             self._current_export_rows.append(vals)
             self.table.setItem(idx, 0, make_item(vals[0], bold=True, serif=True))
             self.table.setItem(idx, 1, make_item(vals[1], Qt.AlignmentFlag.AlignCenter, user_data=int(r["member_count"])))
-            self.table.setItem(idx, 2, make_item(vals[2], Qt.AlignmentFlag.AlignCenter, color_hex="#245C38", user_data=int(r["active_members"])))
+            self.table.setItem(idx, 2, make_item(vals[2], Qt.AlignmentFlag.AlignCenter, color_hex=TOKENS["sage"], user_data=int(r["active_members"])))
             self.table.setItem(idx, 3, make_item(vals[3], Qt.AlignmentFlag.AlignCenter, bold=True, user_data=int(r["total_loans"])))
-            self.table.setItem(idx, 4, make_item(vals[4], Qt.AlignmentFlag.AlignCenter, color_hex="#962B1F", bold=True, user_data=int(r["overdue_loans"])))
+            self.table.setItem(idx, 4, make_item(vals[4], Qt.AlignmentFlag.AlignCenter, color_hex=TOKENS["terracotta"], bold=True, user_data=int(r["overdue_loans"])))
             self.table.setItem(idx, 5, make_item(vals[5], Qt.AlignmentFlag.AlignCenter, user_data=float(r["avg_loans"])))
             self.table.setItem(idx, 6, make_item(vals[6], Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, bold=True, user_data=float(r["total_fines"])))
-            self.table.setItem(idx, 7, make_item(vals[7], Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, color_hex="#962B1F", bold=True, user_data=float(r["unpaid_fines"])))
+            self.table.setItem(idx, 7, make_item(vals[7], Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, color_hex=TOKENS["terracotta"], bold=True, user_data=float(r["unpaid_fines"])))
         self.table.setSortingEnabled(True)
         self.sql_box.setPlainText(queries.REPORT_SQL_TIER)
 
@@ -517,8 +515,8 @@ class ReportsTab(QWidget):
         for i, r in enumerate(rows):
             loans_cnt = max(0, int(r["total_loans"]))
             sl = pie.append(f"{r['membership_tier']} ({loans_cnt})", loans_cnt)
-            sl.setColor(QColor(ARCHIVAL_CHART_COLORS[i % len(ARCHIVAL_CHART_COLORS)]))
-            sl.setBorderColor(QColor("#FCF9F4"))
+            sl.setColor(QColor(CHART_COLORS[i % len(CHART_COLORS)]))
+            sl.setBorderColor(QColor("#FFFFFF"))
             sl.setLabelVisible(False)
         self.chart.addSeries(pie)
 
@@ -552,10 +550,10 @@ class ReportsTab(QWidget):
             self.table.setItem(idx, 0, make_item(vals[0], Qt.AlignmentFlag.AlignCenter, bold=True, user_data=int(r["staff_id"])))
             self.table.setItem(idx, 1, make_item(vals[1], bold=True, serif=True))
             self.table.setItem(idx, 2, make_item(vals[2]))
-            self.table.setItem(idx, 3, make_item(vals[3], Qt.AlignmentFlag.AlignCenter, bold=True, color_hex="#214234", user_data=int(r["loans_processed"])))
+            self.table.setItem(idx, 3, make_item(vals[3], Qt.AlignmentFlag.AlignCenter, bold=True, color_hex=TOKENS["accent"], user_data=int(r["loans_processed"])))
             self.table.setItem(idx, 4, make_item(vals[4], Qt.AlignmentFlag.AlignCenter, user_data=int(r["active_loans"] or 0)))
-            self.table.setItem(idx, 5, make_item(vals[5], Qt.AlignmentFlag.AlignCenter, color_hex="#245C38", user_data=int(r["returned_loans"] or 0)))
-            self.table.setItem(idx, 6, make_item(vals[6], Qt.AlignmentFlag.AlignCenter, color_hex="#962B1F", user_data=int(r["overdue_loans"] or 0)))
+            self.table.setItem(idx, 5, make_item(vals[5], Qt.AlignmentFlag.AlignCenter, color_hex=TOKENS["sage"], user_data=int(r["returned_loans"] or 0)))
+            self.table.setItem(idx, 6, make_item(vals[6], Qt.AlignmentFlag.AlignCenter, color_hex=TOKENS["terracotta"], user_data=int(r["overdue_loans"] or 0)))
             self.table.setItem(idx, 7, make_item(vals[7], Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, user_data=float(r["related_fines"])))
         self.table.setSortingEnabled(True)
         self.sql_box.setPlainText(queries.REPORT_SQL_STAFF)
@@ -563,7 +561,7 @@ class ReportsTab(QWidget):
         # QtCharts: Personel İşlem Çubuk Grafiği
         self._prepare_chart(gt("rep_chart_staff"))
         bar_set = QBarSet(gt("rs_processed"))
-        bar_set.setColor(QColor("#214234"))
+        bar_set.setColor(QColor("#5B4431"))
         names: list[str] = []
         max_v = 1
         for r in rows[:8]:
@@ -621,15 +619,15 @@ class ReportsTab(QWidget):
             self.table.setItem(idx, 1, make_item(vals[1], bold=True, serif=True))
             self.table.setItem(idx, 2, make_item(vals[2]))
             self.table.setItem(idx, 3, make_item(vals[3]))
-            self.table.setItem(idx, 4, make_item(vals[4], Qt.AlignmentFlag.AlignCenter, bold=True, color_hex="#875A19", user_data=int(r["borrow_count"])))
-            self.table.setItem(idx, 5, make_item(vals[5], Qt.AlignmentFlag.AlignCenter, bold=True, color_hex="#245C38"))
+            self.table.setItem(idx, 4, make_item(vals[4], Qt.AlignmentFlag.AlignCenter, bold=True, color_hex=TOKENS["amber"], user_data=int(r["borrow_count"])))
+            self.table.setItem(idx, 5, make_item(vals[5], Qt.AlignmentFlag.AlignCenter, bold=True, color_hex=TOKENS["sage"]))
         self.table.setSortingEnabled(True)
         self.sql_box.setPlainText(queries.REPORT_SQL_TOP_BOOKS)
 
         # QtCharts: En Çok Ödünç Alınan Kitaplar Yatay Sıralama Grafiği
         self._prepare_chart(gt("rep_chart_top"))
         b_set = QBarSet(gt("rb_borrows"))
-        b_set.setColor(QColor("#B07D32"))
+        b_set.setColor(QColor("#B08247"))
         titles: list[str] = []
         max_v = 1
         for r in reversed(rows[:8]):
@@ -715,10 +713,10 @@ class ReportsTab(QWidget):
         <html>
         <body style="font-family:'Times New Roman',Georgia,serif; color:#000000; background:#FFFFFF;">
             <h2 style="color:#000000; margin-bottom:2px; font-weight:bold;">
-                Athenaeum Library - {html.escape(self._active_report_title())}
+                LAU Dormitory System - {html.escape(self._active_report_title())}
             </h2>
             <p style="color:#000000; font-size:10pt; margin-top:0;">
-                Library Management System - Analytical Summary Report
+                LAU Dormitory System - Analytical Summary Report
             </p>
             <table width="100%" cellspacing="0" cellpadding="4" style="border-collapse:collapse; font-size:9.5pt;">
                 <thead><tr>{ths}</tr></thead>

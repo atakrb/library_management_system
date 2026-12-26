@@ -29,17 +29,15 @@ from src.gui.theme import (
 
 
 class DashboardTab(QWidget):
-    # Kütüphane ve yönetici genel bakış ekranı
+    # Ödünç masası (Circulation Desk) genel bakış ekranı
 
     def __init__(
         self,
-        role: str,
         navigate_cb: Callable[[str], None],
         global_refresh_cb: Callable[[], None],
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.role = role
         self.navigate_cb = navigate_cb
         self.global_refresh_cb = global_refresh_cb
         self._build_ui()
@@ -85,20 +83,15 @@ class DashboardTab(QWidget):
         kpi_row = QHBoxLayout()
         kpi_row.setSpacing(12)
 
-        self.card_catalog = KpiCard("book-open", accent_hex="#214234", badge_bg="#E8EFEA")
-        self.card_members = KpiCard("users", accent_hex="#2E5A3C", badge_bg="#EAF1EC")
-        self.card_loans = KpiCard("right-left", accent_hex="#9A661F", badge_bg="#F6ECDA")
-        self.card_fines = KpiCard("coins", accent_hex="#8E2F24", badge_bg="#F5E6E4")
-        self.card_staff = KpiCard("shield-halved", accent_hex="#5A4634", badge_bg="#EFE9DF")
+        self.card_catalog = KpiCard("book-open", accent_hex="#5B4431", badge_bg="#F5EFE6")
+        self.card_members = KpiCard("users", accent_hex="#447454", badge_bg="#EEF4F0")
+        self.card_loans = KpiCard("right-left", accent_hex="#B08247", badge_bg="#F8F1E4")
+        self.card_fines = KpiCard("coins", accent_hex="#B34B3E", badge_bg="#F9ECEA")
 
         kpi_row.addWidget(self.card_catalog, 1)
         kpi_row.addWidget(self.card_members, 1)
         kpi_row.addWidget(self.card_loans, 1)
         kpi_row.addWidget(self.card_fines, 1)
-        if self.role == "manager":
-            kpi_row.addWidget(self.card_staff, 1)
-        else:
-            self.card_staff.setVisible(False)
         root.addLayout(kpi_row)
 
         # Hızlı Masa İşlemleri Kısayol Çubuğu
@@ -118,12 +111,12 @@ class DashboardTab(QWidget):
         self.btn_qa_return.clicked.connect(lambda: self.navigate_cb("loans"))
 
         self.btn_qa_member = QPushButton()
-        self.btn_qa_member.setIcon(fa_icon("user-plus", "#214234", 13))
+        self.btn_qa_member.setIcon(fa_icon("user-plus", "#5B4431", 13))
         self.btn_qa_member.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_qa_member.clicked.connect(lambda: self.navigate_cb("members"))
 
         self.btn_qa_book = QPushButton()
-        self.btn_qa_book.setIcon(fa_icon("plus", "#214234", 13))
+        self.btn_qa_book.setIcon(fa_icon("plus", "#5B4431", 13))
         self.btn_qa_book.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_qa_book.clicked.connect(lambda: self.navigate_cb("books"))
 
@@ -151,7 +144,7 @@ class DashboardTab(QWidget):
 
         ovd_hdr = QHBoxLayout()
         ovd_ic = QLabel()
-        ovd_ic.setPixmap(fa_pixmap("triangle-exclamation", color="#8E2F24", size=14))
+        ovd_ic.setPixmap(fa_pixmap("triangle-exclamation", color="#B34B3E", size=15))
         self.ovd_title_lbl = QLabel()
         self.ovd_title_lbl.setObjectName("SectionTitle")
         ovd_hdr.addWidget(ovd_ic)
@@ -170,7 +163,7 @@ class DashboardTab(QWidget):
 
         res_hdr = QHBoxLayout()
         res_ic = QLabel()
-        res_ic.setPixmap(fa_pixmap("bookmark", color="#9A661F", size=14))
+        res_ic.setPixmap(fa_pixmap("bookmark", color="#B08247", size=15))
         self.res_title_lbl = QLabel()
         self.res_title_lbl.setObjectName("SectionTitle")
         res_hdr.addWidget(res_ic)
@@ -186,9 +179,7 @@ class DashboardTab(QWidget):
         root.addLayout(tables_row, 1)
 
     def retranslate_ui(self) -> None:
-        self.welcome_lbl.setText(
-            gt("dash_welcome_mgr") if self.role == "manager" else gt("dash_welcome_admin")
-        )
+        self.welcome_lbl.setText(gt("dash_welcome_admin"))
         self.sub_lbl.setText(gt("dash_sub"))
         self.btn_sync.setText(btn_label(gt("qa_autosync")))
         self.btn_refresh.setText(btn_label(gt("btn_refresh")))
@@ -246,14 +237,6 @@ class DashboardTab(QWidget):
                 is_currency=True,
             )
 
-            if self.role == "manager":
-                m_stats = queries.get_manager_stats()
-                self.card_staff.set_content(
-                    gt("kpi_staff_t"),
-                    float(m_stats["total_staff"]),
-                    gt("kpi_staff_s", roles=m_stats["active_roles"]),
-                )
-
             self._populate_overdue_table()
             self._populate_reservations_table()
         except DatabaseError as err:
@@ -283,7 +266,7 @@ class DashboardTab(QWidget):
                     r["due_date"],
                     Qt.AlignmentFlag.AlignCenter,
                     bold=True,
-                    color_hex="#8E2F24",
+                    color_hex="#B34B3E",
                 ),
             )
             self.ovd_table.setItem(idx, 4, make_status_item(r["status"]))

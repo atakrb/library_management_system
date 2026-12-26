@@ -25,9 +25,11 @@ from src.gui.i18n import gt, gval
 from src.gui.icons import fa_icon, serif_font
 from src.gui.theme import (
     STATUS_FG_COLORS,
+    TableSelectionBar,
     add_menu_action,
     ask_confirm,
     attach_context_menu,
+    enable_checkbox_column,
     make_item,
     make_status_item,
     make_table,
@@ -111,6 +113,7 @@ class MemberFormDialog(AnimatedDialog):
             hint = QLabel(gt("mem_cascade_hint"))
             hint.setObjectName("MutedText")
             hint.setWordWrap(True)
+            hint.setMinimumHeight(36)
             form.addRow("", hint)
 
         root.addWidget(card)
@@ -118,10 +121,12 @@ class MemberFormDialog(AnimatedDialog):
         btns = QHBoxLayout()
         btns.addStretch()
         cancel_btn = QPushButton(gt("btn_cancel"))
+        cancel_btn.setAutoDefault(False)
         cancel_btn.clicked.connect(self.reject)
 
         save_btn = QPushButton(gt("btn_save"))
         save_btn.setObjectName("PrimaryBtn")
+        save_btn.setDefault(True)
         save_btn.setIcon(fa_icon("check", "#FAF7F0", 13))
         save_btn.clicked.connect(self._on_save)
         btns.addWidget(cancel_btn)
@@ -200,10 +205,12 @@ class MembersTab(QWidget):
     def __init__(
         self,
         global_refresh_cb: Callable[[], None],
+        can_delete: bool = True,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self.global_refresh_cb = global_refresh_cb
+        self.can_delete = can_delete
         self._updating_filters = False
         self._rows_cache: dict[int, dict] = {}
         self._build_ui()
@@ -237,7 +244,7 @@ class MembersTab(QWidget):
         self.btn_add.clicked.connect(self._on_add_member)
 
         self.btn_edit = QPushButton()
-        self.btn_edit.setIcon(fa_icon("user-pen", "#214234", 13))
+        self.btn_edit.setIcon(fa_icon("user-pen", "#5B4431", 13))
         self.btn_edit.setIconSize(QSize(14, 14))
         self.btn_edit.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_edit.clicked.connect(self._on_edit_member)
@@ -258,6 +265,7 @@ class MembersTab(QWidget):
 
         for b in (self.btn_add, self.btn_edit, self.btn_toggle, self.btn_del):
             header_row.addWidget(b)
+        self.btn_del.setVisible(self.can_delete)
         root.addLayout(header_row)
 
         # Parametreli Arama ve Tür/Durum Filtreleri
@@ -305,10 +313,19 @@ class MembersTab(QWidget):
         table_card.setObjectName("Card")
         t_lay = QVBoxLayout(table_card)
         t_lay.setContentsMargins(12, 12, 12, 12)
-        self.table = make_table(6, stretch_cols=(1, 2))
-        self.table.itemSelectionChanged.connect(self._update_preview_card)
-        self.table.itemDoubleClicked.connect(lambda _item: self._on_edit_member())
+        t_lay.setSpacing(8)
+        self.table = make_table(7, stretch_cols=(2, 3))
+        enable_checkbox_column(self.table)
+        self.table.cellDoubleClicked.connect(self._on_row_double_clicked)
         attach_context_menu(self.table, self._build_context_menu)
+
+        self.sel_bar = TableSelectionBar(self.table)
+        self.sel_bar.selectionChanged.connect(lambda _ids: self._update_preview_card())
+        if self.can_delete:
+            self.sel_bar.add_bulk_action(
+                "sel_bulk_del", "user-xmark", self._on_bulk_delete_members, "DangerBtn", "#FFFFFF"
+            )
+        t_lay.addWidget(self.sel_bar)
         t_lay.addWidget(self.table, 1)
 
         # Sağ Sicil Önizleme Kartı
@@ -325,12 +342,12 @@ class MembersTab(QWidget):
 
         self.p_id_badge = QLabel("—")
         self.p_id_badge.setFont(serif_font(22, QFont.Weight.Bold))
-        self.p_id_badge.setStyleSheet("color: #214234;")
+        self.p_id_badge.setStyleSheet("color: #5B4431;")
 
         self.p_formula_lbl = QLabel("")
         self.p_formula_lbl.setStyleSheet(
-            "background-color: #EFE9DD; color: #574E44; border: 1px solid #D8CFC0; "
-            "border-radius: 6px; padding: 5px 8px; font-size: 11px; font-weight: 600;"
+            "background-color: #F5EFE6; color: #5B4431; border: 1px solid #E4D7C5; "
+            "border-radius: 8px; padding: 6px 9px; font-size: 11px; font-weight: 600;"
         )
         self.p_formula_lbl.setWordWrap(True)
 
@@ -377,10 +394,11 @@ class MembersTab(QWidget):
         root.addWidget(splitter, 1)
 
     def _build_context_menu(self, menu: QMenu) -> None:
-        add_menu_action(menu, gt("members_btn_edit"), fa_icon("user-pen", "#214234", 13), self._on_edit_member)
-        add_menu_action(menu, gt("members_btn_toggle"), fa_icon("ban", "#9E6B25", 13), self._on_toggle_status)
-        menu.addSeparator()
-        add_menu_action(menu, gt("members_btn_del"), fa_icon("user-xmark", "#8E2F24", 13), self._on_delete_member)
+        add_menu_action(menu, gt("members_btn_edit"), fa_icon("user-pen", "#5B4431", 13), self._on_edit_member)
+        add_menu_action(menu, gt("members_btn_toggle"), fa_icon("ban", "#B08247", 13), self._on_toggle_status)
+        if self.can_delete:
+            menu.addSeparator()
+            add_menu_action(menu, gt("members_btn_del"), fa_icon("user-xmark", "#B34B3E", 13), self._on_delete_member)
 
     def retranslate_ui(self) -> None:
         self._updating_filters = True
@@ -416,6 +434,7 @@ class MembersTab(QWidget):
 
         self.table.setHorizontalHeaderLabels(
             [
+                "",
                 gt("col_id"),
                 gt("col_name"),
                 gt("col_email"),
@@ -424,6 +443,7 @@ class MembersTab(QWidget):
                 gt("col_status"),
             ]
         )
+        self.sel_bar.retranslate_ui()
         self._updating_filters = False
         self.refresh_data()
 
@@ -451,53 +471,62 @@ class MembersTab(QWidget):
 
             self.table.setSortingEnabled(False)
             self.table.setRowCount(len(rows))
+            self.sel_bar.clear_rows()
             for idx, r in enumerate(rows):
                 mid = int(r["member_id"])
+                self.sel_bar.attach_row_checkbox(idx, mid)
                 self.table.setItem(
                     idx,
-                    0,
+                    1,
                     make_item(f"#{mid}", Qt.AlignmentFlag.AlignCenter, bold=True, user_data=mid),
                 )
-                self.table.setItem(idx, 1, make_item(r["full_name"], bold=True, serif=True))
-                self.table.setItem(idx, 2, make_item(r["email"]))
+                self.table.setItem(idx, 2, make_item(r["full_name"], bold=True, serif=True))
+                self.table.setItem(idx, 3, make_item(r["email"]))
                 self.table.setItem(
                     idx,
-                    3,
+                    4,
                     make_item(gval(r["membership_tier"]), Qt.AlignmentFlag.AlignCenter),
                 )
                 self.table.setItem(
                     idx,
-                    4,
+                    5,
                     make_item(r["membership_date"], Qt.AlignmentFlag.AlignCenter),
                 )
-                self.table.setItem(idx, 5, make_status_item(r["status"]))
+                self.table.setItem(idx, 6, make_status_item(r["status"]))
             self.table.setSortingEnabled(True)
-            self.table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
-
-            if rows and self.table.currentRow() < 0:
-                self.table.selectRow(0)
+            self.table.sortByColumn(1, Qt.SortOrder.AscendingOrder)
             self._update_preview_card()
         except (ValueError, DatabaseError) as err:
             show_error(self, gt("err_db_title"), str(err))
 
-    def _current_member_row(self) -> dict | None:
-        row = self.table.currentRow()
-        if row < 0:
+    def _on_row_double_clicked(self, row: int, _col: int) -> None:
+        self.sel_bar.select_only_row(row)
+        self._on_edit_member()
+
+    def _active_member_row(self) -> dict | None:
+        mid = self.sel_bar.active_id()
+        if mid is None:
             return None
-        item = self.table.item(row, 0)
-        if item is None:
-            return None
-        mid = int(item.data(Qt.ItemDataRole.UserRole))
         return self._rows_cache.get(mid) or queries.get_member_by_id(mid)
 
-    def _selected_member_required(self) -> dict | None:
-        member = self._current_member_row()
-        if member is None:
-            show_warning(self, gt("sel_required_t"), gt("sel_required_m"))
-        return member
+    def _on_bulk_delete_members(self, ids: list[int]) -> None:
+        if not ids:
+            return
+        if not ask_confirm(self, gt("mem_del_t"), f"{gt('sel_bulk_del')} ({len(ids)})?"):
+            return
+        ok, fail = 0, 0
+        for mid in ids:
+            try:
+                queries.delete_member(mid)
+                ok += 1
+            except DatabaseError:
+                fail += 1
+        self.global_refresh_cb()
+        msg = gt("sel_bulk_partial_m", ok=ok, fail=fail) if fail else gt("sel_bulk_done_m", ok=ok)
+        show_info(self, gt("sel_bulk_done_t"), msg)
 
     def _update_preview_card(self) -> None:
-        m = self._current_member_row()
+        m = self._active_member_row()
         has_sel = m is not None
         self.p_formula_lbl.setVisible(has_sel)
         self.p_name_lbl.setVisible(has_sel)
@@ -530,7 +559,10 @@ class MembersTab(QWidget):
             self.global_refresh_cb()
 
     def _on_edit_member(self) -> None:
-        m = self._selected_member_required()
+        mid = self.sel_bar.require_single_id(self)
+        if mid is None:
+            return
+        m = self._rows_cache.get(mid) or queries.get_member_by_id(mid)
         if m is None:
             return
         dlg = MemberFormDialog(member=m, parent=self)
@@ -538,18 +570,28 @@ class MembersTab(QWidget):
             self.global_refresh_cb()
 
     def _on_toggle_status(self) -> None:
-        m = self._selected_member_required()
-        if m is None:
+        ids = self.sel_bar.require_ids(self)
+        if not ids:
             return
-        new_st = "Suspended" if m["status"] == "Active" else "Active"
         try:
-            queries.update_member_status(int(m["member_id"]), new_st)
+            for mid in ids:
+                m = self._rows_cache.get(mid) or queries.get_member_by_id(mid)
+                if m is not None:
+                    new_st = "Suspended" if m["status"] == "Active" else "Active"
+                    queries.update_member_status(int(m["member_id"]), new_st)
             self.global_refresh_cb()
         except (ValueError, DatabaseError) as err:
             show_error(self, gt("err_db_title"), str(err))
 
     def _on_delete_member(self) -> None:
-        m = self._selected_member_required()
+        ids = self.sel_bar.require_ids(self)
+        if not ids:
+            return
+        if len(ids) > 1:
+            self._on_bulk_delete_members(ids)
+            return
+        mid = ids[0]
+        m = self._rows_cache.get(mid) or queries.get_member_by_id(mid)
         if m is None:
             return
         if not ask_confirm(

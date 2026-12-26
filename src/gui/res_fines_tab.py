@@ -6,7 +6,6 @@ from PySide6.QtCore import QDate, QSize, Qt
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QButtonGroup,
-    QCheckBox,
     QComboBox,
     QDateEdit,
     QFormLayout,
@@ -26,15 +25,19 @@ from src.database import DatabaseError
 from src.gui.animations import AnimatedDialog, fade_in_widget
 from src.gui.i18n import gt, gval
 from src.gui.icons import fa_icon, serif_font
-from src.gui.loans_tab import _resolve_combo_id, _setup_searchable_combo
+from src.gui.loans_tab import _reset_combo_cursor, _resolve_combo_id, _setup_searchable_combo
 from src.gui.theme import (
+    ModernCheckBox,
+    TableSelectionBar,
     add_menu_action,
     ask_confirm,
     attach_context_menu,
     btn_label,
+    enable_checkbox_column,
     make_item,
     make_status_item,
     make_table,
+    segment_button_style,
     show_error,
     show_info,
     show_warning,
@@ -80,10 +83,12 @@ class AddReservationDialog(AnimatedDialog):
                 f"#{m['member_id']} - {m['full_name']} ({gval(m['status'])})",
                 int(m["member_id"]),
             )
+        _reset_combo_cursor(self.book_cb)
+        _reset_combo_cursor(self.member_cb)
 
         exp_row = QHBoxLayout()
         exp_row.setSpacing(8)
-        self.custom_exp_chk = QCheckBox(gt("use_custom_date"))
+        self.custom_exp_chk = ModernCheckBox(gt("use_custom_date"))
         self.exp_date_edit = QDateEdit()
         self.exp_date_edit.setCalendarPopup(True)
         self.exp_date_edit.setDisplayFormat("yyyy-MM-dd")
@@ -101,10 +106,12 @@ class AddReservationDialog(AnimatedDialog):
         btns = QHBoxLayout()
         btns.addStretch()
         cancel_btn = QPushButton(gt("btn_cancel"))
+        cancel_btn.setAutoDefault(False)
         cancel_btn.clicked.connect(self.reject)
 
         save_btn = QPushButton(btn_label(gt("res_btn_add")))
         save_btn.setObjectName("PrimaryBtn")
+        save_btn.setDefault(True)
         save_btn.setIcon(fa_icon("calendar-plus", "#FAF7F0", 13))
         save_btn.clicked.connect(self._on_save)
         btns.addWidget(cancel_btn)
@@ -205,10 +212,12 @@ class EditReservationDialog(AnimatedDialog):
         btns = QHBoxLayout()
         btns.addStretch()
         cancel_btn = QPushButton(gt("btn_cancel"))
+        cancel_btn.setAutoDefault(False)
         cancel_btn.clicked.connect(self.reject)
 
         save_btn = QPushButton(gt("btn_save"))
         save_btn.setObjectName("PrimaryBtn")
+        save_btn.setDefault(True)
         save_btn.setIcon(fa_icon("check", "#FAF7F0", 13))
         save_btn.clicked.connect(self._on_save)
         btns.addWidget(cancel_btn)
@@ -291,10 +300,12 @@ class EditFineDialog(AnimatedDialog):
         btns = QHBoxLayout()
         btns.addStretch()
         cancel_btn = QPushButton(gt("btn_cancel"))
+        cancel_btn.setAutoDefault(False)
         cancel_btn.clicked.connect(self.reject)
 
         save_btn = QPushButton(gt("btn_save"))
         save_btn.setObjectName("PrimaryBtn")
+        save_btn.setDefault(True)
         save_btn.setIcon(fa_icon("check", "#FAF7F0", 13))
         save_btn.clicked.connect(self._on_save)
         btns.addWidget(cancel_btn)
@@ -334,10 +345,12 @@ class ReservationsFinesTab(QWidget):
     def __init__(
         self,
         global_refresh_cb: Callable[[], None],
+        is_manager: bool = True,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self.global_refresh_cb = global_refresh_cb
+        self.is_manager = is_manager
         self._updating_filters = False
         self._res_cache: dict[int, dict] = {}
         self._fine_cache: dict[int, dict] = {}
@@ -382,13 +395,11 @@ class ReservationsFinesTab(QWidget):
         self.btn_seg_res = QPushButton()
         self.btn_seg_res.setCheckable(True)
         self.btn_seg_res.setChecked(True)
-        self.btn_seg_res.setIcon(fa_icon("bookmark", "#214234", 13))
         self.btn_seg_res.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_seg_res.clicked.connect(lambda: self._switch_subpage(0))
 
         self.btn_seg_fines = QPushButton()
         self.btn_seg_fines.setCheckable(True)
-        self.btn_seg_fines.setIcon(fa_icon("coins", "#8E2F24", 13))
         self.btn_seg_fines.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_seg_fines.clicked.connect(lambda: self._switch_subpage(1))
 
@@ -407,19 +418,11 @@ class ReservationsFinesTab(QWidget):
         root.addWidget(self.sub_stack, 1)
 
     def _apply_segment_styles(self) -> None:
-        active_css = (
-            "background-color: #214234; color: #FAF7F0; border: 1px solid #173025; "
-            "padding: 8px 16px; border-radius: 7px; font-weight: 700;"
-        )
-        idle_css = (
-            "background-color: #FCF9F4; color: #3D3630; border: 1px solid #CFC5B4; "
-            "padding: 8px 16px; border-radius: 7px; font-weight: 600;"
-        )
         is_res = self.btn_seg_res.isChecked()
-        self.btn_seg_res.setStyleSheet(active_css if is_res else idle_css)
-        self.btn_seg_res.setIcon(fa_icon("bookmark", "#FAF7F0" if is_res else "#214234", 13))
-        self.btn_seg_fines.setStyleSheet(idle_css if is_res else active_css)
-        self.btn_seg_fines.setIcon(fa_icon("coins", "#8E2F24" if is_res else "#FAF7F0", 13))
+        self.btn_seg_res.setStyleSheet(segment_button_style(is_res))
+        self.btn_seg_res.setIcon(fa_icon("bookmark", "#5B4431" if is_res else "#8A7D70", 14))
+        self.btn_seg_fines.setStyleSheet(segment_button_style(not is_res))
+        self.btn_seg_fines.setIcon(fa_icon("coins", "#8A7D70" if is_res else "#B34B3E", 14))
 
     def _switch_subpage(self, index: int) -> None:
         self._apply_segment_styles()
@@ -471,11 +474,11 @@ class ReservationsFinesTab(QWidget):
         self.btn_res_add.clicked.connect(self._on_add_res)
 
         self.btn_res_edit = QPushButton()
-        self.btn_res_edit.setIcon(fa_icon("pen-to-square", "#214234", 13))
+        self.btn_res_edit.setIcon(fa_icon("pen-to-square", "#5B4431", 13))
         self.btn_res_edit.clicked.connect(self._on_edit_res)
 
         self.btn_res_cancel = QPushButton()
-        self.btn_res_cancel.setIcon(fa_icon("circle-xmark", "#8E2F24", 13))
+        self.btn_res_cancel.setIcon(fa_icon("circle-xmark", "#B34B3E", 13))
         self.btn_res_cancel.clicked.connect(self._on_cancel_res)
 
         self.btn_res_del = QPushButton()
@@ -497,6 +500,7 @@ class ReservationsFinesTab(QWidget):
         act_row.addWidget(self.btn_res_edit)
         act_row.addWidget(self.btn_res_cancel)
         act_row.addWidget(self.btn_res_del)
+        self.btn_res_del.setVisible(self.is_manager)
         act_row.addStretch()
 
         f_outer.addLayout(f_top)
@@ -507,9 +511,21 @@ class ReservationsFinesTab(QWidget):
         t_card.setObjectName("Card")
         t_lay = QVBoxLayout(t_card)
         t_lay.setContentsMargins(12, 12, 12, 12)
-        self.res_table = make_table(6, stretch_cols=(1, 2))
-        self.res_table.itemDoubleClicked.connect(lambda _i: self._on_edit_res())
+        t_lay.setSpacing(8)
+        self.res_table = make_table(7, stretch_cols=(2, 3))
+        enable_checkbox_column(self.res_table)
+        self.res_table.cellDoubleClicked.connect(self._on_res_double_clicked)
         attach_context_menu(self.res_table, self._build_res_menu)
+
+        self.res_sel_bar = TableSelectionBar(self.res_table)
+        self.res_sel_bar.add_bulk_action(
+            "sel_bulk_cancel", "circle-xmark", self._on_bulk_cancel_res, "", "#B34B3E"
+        )
+        if self.is_manager:
+            self.res_sel_bar.add_bulk_action(
+                "sel_bulk_del", "trash-can", self._on_bulk_del_res, "DangerBtn", "#FFFFFF"
+            )
+        t_lay.addWidget(self.res_sel_bar)
         t_lay.addWidget(self.res_table, 1)
         lay.addWidget(t_card, 1)
         return page
@@ -563,7 +579,7 @@ class ReservationsFinesTab(QWidget):
         self.btn_fine_waive.clicked.connect(lambda: self._on_quick_fine_status("Waived"))
 
         self.btn_fine_edit = QPushButton()
-        self.btn_fine_edit.setIcon(fa_icon("pen-to-square", "#214234", 13))
+        self.btn_fine_edit.setIcon(fa_icon("pen-to-square", "#5B4431", 13))
         self.btn_fine_edit.clicked.connect(self._on_edit_fine)
 
         self.btn_fine_del = QPushButton()
@@ -585,6 +601,8 @@ class ReservationsFinesTab(QWidget):
         act_row.addWidget(self.btn_fine_waive)
         act_row.addWidget(self.btn_fine_edit)
         act_row.addWidget(self.btn_fine_del)
+        self.btn_fine_waive.setVisible(self.is_manager)
+        self.btn_fine_del.setVisible(self.is_manager)
         act_row.addStretch()
 
         f_outer.addLayout(f_top)
@@ -595,25 +613,43 @@ class ReservationsFinesTab(QWidget):
         t_card.setObjectName("Card")
         t_lay = QVBoxLayout(t_card)
         t_lay.setContentsMargins(12, 12, 12, 12)
-        self.fine_table = make_table(8, stretch_cols=(2, 3))
-        self.fine_table.itemDoubleClicked.connect(lambda _i: self._on_edit_fine())
+        t_lay.setSpacing(8)
+        self.fine_table = make_table(9, stretch_cols=(3, 4))
+        enable_checkbox_column(self.fine_table)
+        self.fine_table.cellDoubleClicked.connect(self._on_fine_double_clicked)
         attach_context_menu(self.fine_table, self._build_fine_menu)
+
+        self.fine_sel_bar = TableSelectionBar(self.fine_table)
+        self.fine_sel_bar.add_bulk_action(
+            "sel_bulk_pay", "money-bill-wave", lambda ids: self._on_bulk_fine_status(ids, "Paid"), "SuccessBtn", "#FFFFFF"
+        )
+        if self.is_manager:
+            self.fine_sel_bar.add_bulk_action(
+                "sel_bulk_waive", "hand-holding-dollar", lambda ids: self._on_bulk_fine_status(ids, "Waived"), "WarnBtn", "#FFFFFF"
+            )
+            self.fine_sel_bar.add_bulk_action(
+                "sel_bulk_del", "trash-can", self._on_bulk_del_fines, "DangerBtn", "#FFFFFF"
+            )
+        t_lay.addWidget(self.fine_sel_bar)
         t_lay.addWidget(self.fine_table, 1)
         lay.addWidget(t_card, 1)
         return page
 
     def _build_res_menu(self, menu: QMenu) -> None:
-        add_menu_action(menu, gt("res_btn_edit"), fa_icon("pen-to-square", "#214234", 13), self._on_edit_res)
-        add_menu_action(menu, gt("res_btn_cancel_st"), fa_icon("circle-xmark", "#8E2F24", 13), self._on_cancel_res)
-        menu.addSeparator()
-        add_menu_action(menu, gt("res_btn_del"), fa_icon("trash-can", "#8E2F24", 13), self._on_del_res)
+        add_menu_action(menu, gt("res_btn_edit"), fa_icon("pen-to-square", "#5B4431", 13), self._on_edit_res)
+        add_menu_action(menu, gt("res_btn_cancel_st"), fa_icon("circle-xmark", "#B34B3E", 13), self._on_cancel_res)
+        if self.is_manager:
+            menu.addSeparator()
+            add_menu_action(menu, gt("res_btn_del"), fa_icon("trash-can", "#B34B3E", 13), self._on_del_res)
 
     def _build_fine_menu(self, menu: QMenu) -> None:
-        add_menu_action(menu, gt("fine_btn_pay"), fa_icon("money-bill-wave", "#2D5A3C", 13), lambda: self._on_quick_fine_status("Paid"))
-        add_menu_action(menu, gt("fine_btn_waive"), fa_icon("hand-holding-dollar", "#9E6B25", 13), lambda: self._on_quick_fine_status("Waived"))
-        add_menu_action(menu, gt("fine_btn_edit"), fa_icon("pen-to-square", "#214234", 13), self._on_edit_fine)
-        menu.addSeparator()
-        add_menu_action(menu, gt("fine_btn_del"), fa_icon("trash-can", "#8E2F24", 13), self._on_del_fine)
+        add_menu_action(menu, gt("fine_btn_pay"), fa_icon("money-bill-wave", "#447454", 13), lambda: self._on_quick_fine_status("Paid"))
+        if self.is_manager:
+            add_menu_action(menu, gt("fine_btn_waive"), fa_icon("hand-holding-dollar", "#B08247", 13), lambda: self._on_quick_fine_status("Waived"))
+        add_menu_action(menu, gt("fine_btn_edit"), fa_icon("pen-to-square", "#5B4431", 13), self._on_edit_fine)
+        if self.is_manager:
+            menu.addSeparator()
+            add_menu_action(menu, gt("fine_btn_del"), fa_icon("trash-can", "#B34B3E", 13), self._on_del_fine)
 
     def retranslate_ui(self) -> None:
         self._updating_filters = True
@@ -641,6 +677,7 @@ class ReservationsFinesTab(QWidget):
 
         self.res_table.setHorizontalHeaderLabels(
             [
+                "",
                 gt("col_res_id"),
                 gt("col_title"),
                 gt("col_member"),
@@ -649,6 +686,7 @@ class ReservationsFinesTab(QWidget):
                 gt("col_status"),
             ]
         )
+        self.res_sel_bar.retranslate_ui()
 
         self.fine_search_in.setPlaceholderText(gt("fine_search_ph"))
         self.btn_fine_clear.setText(btn_label(gt("btn_clear_filters")))
@@ -667,6 +705,7 @@ class ReservationsFinesTab(QWidget):
 
         self.fine_table.setHorizontalHeaderLabels(
             [
+                "",
                 gt("col_fine_id"),
                 gt("col_loan_id"),
                 gt("col_member"),
@@ -677,6 +716,7 @@ class ReservationsFinesTab(QWidget):
                 gt("col_status"),
             ]
         )
+        self.fine_sel_bar.retranslate_ui()
 
         self._updating_filters = False
         self.refresh_data()
@@ -718,54 +758,58 @@ class ReservationsFinesTab(QWidget):
 
             self.res_table.setSortingEnabled(False)
             self.res_table.setRowCount(len(r_rows))
+            self.res_sel_bar.clear_rows()
             for idx, r in enumerate(r_rows):
                 rid = int(r["reservation_id"])
+                self.res_sel_bar.attach_row_checkbox(idx, rid)
                 self.res_table.setItem(
                     idx,
-                    0,
+                    1,
                     make_item(f"#{rid}", Qt.AlignmentFlag.AlignCenter, bold=True, user_data=rid),
                 )
-                self.res_table.setItem(idx, 1, make_item(r["book_title"], bold=True, serif=True))
-                self.res_table.setItem(idx, 2, make_item(r["member_name"]))
+                self.res_table.setItem(idx, 2, make_item(r["book_title"], bold=True, serif=True))
+                self.res_table.setItem(idx, 3, make_item(r["member_name"]))
                 self.res_table.setItem(
                     idx,
-                    3,
+                    4,
                     make_item(r["reservation_date"], Qt.AlignmentFlag.AlignCenter),
                 )
                 self.res_table.setItem(
                     idx,
-                    4,
+                    5,
                     make_item(r["expiry_date"], Qt.AlignmentFlag.AlignCenter),
                 )
-                self.res_table.setItem(idx, 5, make_status_item(r["status"]))
+                self.res_table.setItem(idx, 6, make_status_item(r["status"]))
             self.res_table.setSortingEnabled(True)
-            self.res_table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
+            self.res_table.sortByColumn(1, Qt.SortOrder.AscendingOrder)
 
             self.fine_table.setSortingEnabled(False)
             self.fine_table.setRowCount(len(f_rows))
+            self.fine_sel_bar.clear_rows()
             for idx, f in enumerate(f_rows):
                 fid = int(f["fine_id"])
                 amt = float(f["amount"])
+                self.fine_sel_bar.attach_row_checkbox(idx, fid)
                 self.fine_table.setItem(
                     idx,
-                    0,
+                    1,
                     make_item(f"#{fid}", Qt.AlignmentFlag.AlignCenter, bold=True, user_data=fid),
                 )
                 self.fine_table.setItem(
                     idx,
-                    1,
+                    2,
                     make_item(
                         f"#{f['loan_id']}",
                         Qt.AlignmentFlag.AlignCenter,
                         user_data=int(f["loan_id"]),
                     ),
                 )
-                self.fine_table.setItem(idx, 2, make_item(f["member_name"], bold=True))
-                self.fine_table.setItem(idx, 3, make_item(f["book_title"], serif=True))
-                amt_color = "#962B1F" if f["status"] == "Unpaid" else "#245C38"
+                self.fine_table.setItem(idx, 3, make_item(f["member_name"], bold=True))
+                self.fine_table.setItem(idx, 4, make_item(f["book_title"], serif=True))
+                amt_color = "#B34B3E" if f["status"] == "Unpaid" else "#447454"
                 self.fine_table.setItem(
                     idx,
-                    4,
+                    5,
                     make_item(
                         f"${amt:.2f}",
                         Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
@@ -776,39 +820,95 @@ class ReservationsFinesTab(QWidget):
                 )
                 self.fine_table.setItem(
                     idx,
-                    5,
+                    6,
                     make_item(f["issued_date"], Qt.AlignmentFlag.AlignCenter),
                 )
                 self.fine_table.setItem(
                     idx,
-                    6,
+                    7,
                     make_item(f["paid_date"], Qt.AlignmentFlag.AlignCenter),
                 )
-                self.fine_table.setItem(idx, 7, make_status_item(f["status"]))
+                self.fine_table.setItem(idx, 8, make_status_item(f["status"]))
             self.fine_table.setSortingEnabled(True)
-            self.fine_table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
+            self.fine_table.sortByColumn(1, Qt.SortOrder.AscendingOrder)
         except (ValueError, DatabaseError) as err:
             show_error(self, gt("err_db_title"), str(err))
 
-    def _selected_res(self) -> dict | None:
-        row = self.res_table.currentRow()
-        if row < 0:
-            show_warning(self, gt("sel_required_t"), gt("sel_required_m"))
-            return None
-        item = self.res_table.item(row, 0)
-        if item is None:
-            return None
-        return self._res_cache.get(int(item.data(Qt.ItemDataRole.UserRole)))
+    def _on_res_double_clicked(self, row: int, _col: int) -> None:
+        self.res_sel_bar.select_only_row(row)
+        self._on_edit_res()
 
-    def _selected_fine(self) -> dict | None:
-        row = self.fine_table.currentRow()
-        if row < 0:
-            show_warning(self, gt("sel_required_t"), gt("sel_required_m"))
+    def _on_fine_double_clicked(self, row: int, _col: int) -> None:
+        self.fine_sel_bar.select_only_row(row)
+        self._on_edit_fine()
+
+    def _selected_single_res(self) -> dict | None:
+        rid = self.res_sel_bar.require_single_id(self)
+        if rid is None:
             return None
-        item = self.fine_table.item(row, 0)
-        if item is None:
+        return self._res_cache.get(rid)
+
+    def _selected_single_fine(self) -> dict | None:
+        fid = self.fine_sel_bar.require_single_id(self)
+        if fid is None:
             return None
-        return self._fine_cache.get(int(item.data(Qt.ItemDataRole.UserRole)))
+        return self._fine_cache.get(fid)
+
+    def _on_bulk_cancel_res(self, ids: list[int]) -> None:
+        if not ids:
+            return
+        ok, fail = 0, 0
+        for rid in ids:
+            try:
+                queries.update_reservation_manual(rid, new_status="Cancelled")
+                ok += 1
+            except (ValueError, DatabaseError):
+                fail += 1
+        self.global_refresh_cb()
+        msg = gt("sel_bulk_partial_m", ok=ok, fail=fail) if fail else gt("sel_bulk_done_m", ok=ok)
+        show_info(self, gt("sel_bulk_done_t"), msg)
+
+    def _on_bulk_del_res(self, ids: list[int]) -> None:
+        if not ids or not ask_confirm(self, gt("res_del_t"), f"{gt('sel_bulk_del')} ({len(ids)})?"):
+            return
+        ok, fail = 0, 0
+        for rid in ids:
+            try:
+                queries.delete_reservation(rid)
+                ok += 1
+            except DatabaseError:
+                fail += 1
+        self.global_refresh_cb()
+        msg = gt("sel_bulk_partial_m", ok=ok, fail=fail) if fail else gt("sel_bulk_done_m", ok=ok)
+        show_info(self, gt("sel_bulk_done_t"), msg)
+
+    def _on_bulk_fine_status(self, ids: list[int], new_status: str) -> None:
+        if not ids:
+            return
+        ok, fail = 0, 0
+        for fid in ids:
+            try:
+                queries.update_fine_manual(fid, new_status=new_status)
+                ok += 1
+            except (ValueError, DatabaseError):
+                fail += 1
+        self.global_refresh_cb()
+        msg = gt("sel_bulk_partial_m", ok=ok, fail=fail) if fail else gt("sel_bulk_done_m", ok=ok)
+        show_info(self, gt("sel_bulk_done_t"), msg)
+
+    def _on_bulk_del_fines(self, ids: list[int]) -> None:
+        if not ids or not ask_confirm(self, gt("fine_del_t"), f"{gt('sel_bulk_del')} ({len(ids)})?"):
+            return
+        ok, fail = 0, 0
+        for fid in ids:
+            try:
+                queries.delete_fine(fid)
+                ok += 1
+            except DatabaseError:
+                fail += 1
+        self.global_refresh_cb()
+        msg = gt("sel_bulk_partial_m", ok=ok, fail=fail) if fail else gt("sel_bulk_done_m", ok=ok)
+        show_info(self, gt("sel_bulk_done_t"), msg)
 
     def _on_add_res(self) -> None:
         dlg = AddReservationDialog(self)
@@ -816,7 +916,7 @@ class ReservationsFinesTab(QWidget):
             self.global_refresh_cb()
 
     def _on_edit_res(self) -> None:
-        r = self._selected_res()
+        r = self._selected_single_res()
         if r is None:
             return
         dlg = EditReservationDialog(r, self)
@@ -824,7 +924,13 @@ class ReservationsFinesTab(QWidget):
             self.global_refresh_cb()
 
     def _on_cancel_res(self) -> None:
-        r = self._selected_res()
+        ids = self.res_sel_bar.require_ids(self)
+        if not ids:
+            return
+        if len(ids) > 1:
+            self._on_bulk_cancel_res(ids)
+            return
+        r = self._res_cache.get(ids[0])
         if r is None:
             return
         try:
@@ -834,7 +940,13 @@ class ReservationsFinesTab(QWidget):
             show_error(self, gt("err_db_title"), str(err))
 
     def _on_del_res(self) -> None:
-        r = self._selected_res()
+        ids = self.res_sel_bar.require_ids(self)
+        if not ids:
+            return
+        if len(ids) > 1:
+            self._on_bulk_del_res(ids)
+            return
+        r = self._res_cache.get(ids[0])
         if r is None:
             return
         if not ask_confirm(
@@ -856,7 +968,13 @@ class ReservationsFinesTab(QWidget):
             show_error(self, gt("err_db_title"), str(err))
 
     def _on_quick_fine_status(self, new_status: str) -> None:
-        f = self._selected_fine()
+        ids = self.fine_sel_bar.require_ids(self)
+        if not ids:
+            return
+        if len(ids) > 1:
+            self._on_bulk_fine_status(ids, new_status)
+            return
+        f = self._fine_cache.get(ids[0])
         if f is None:
             return
         try:
@@ -878,7 +996,7 @@ class ReservationsFinesTab(QWidget):
             show_error(self, gt("err_db_title"), str(err))
 
     def _on_edit_fine(self) -> None:
-        f = self._selected_fine()
+        f = self._selected_single_fine()
         if f is None:
             return
         dlg = EditFineDialog(f, self)
@@ -886,7 +1004,13 @@ class ReservationsFinesTab(QWidget):
             self.global_refresh_cb()
 
     def _on_del_fine(self) -> None:
-        f = self._selected_fine()
+        ids = self.fine_sel_bar.require_ids(self)
+        if not ids:
+            return
+        if len(ids) > 1:
+            self._on_bulk_del_fines(ids)
+            return
+        f = self._fine_cache.get(ids[0])
         if f is None:
             return
         if not ask_confirm(

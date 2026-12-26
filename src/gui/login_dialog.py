@@ -3,7 +3,6 @@
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
-    QCheckBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -17,7 +16,7 @@ from src.cli import CREDENTIALS, MAX_LOGIN_ATTEMPTS
 from src.gui.animations import AnimatedDialog
 from src.gui.i18n import gt, toggle_lang
 from src.gui.icons import fa_icon, fa_pixmap, serif_font
-from src.gui.theme import show_error
+from src.gui.theme import ModernCheckBox, show_error
 
 
 class LoginDialog(AnimatedDialog):
@@ -46,6 +45,8 @@ class LoginDialog(AnimatedDialog):
         self.db_lbl.setFixedHeight(28)
 
         self.lang_btn = QPushButton()
+        self.lang_btn.setAutoDefault(False)
+        self.lang_btn.setDefault(False)
         self.lang_btn.setIcon(fa_icon("globe", "#3D3630", 13))
         self.lang_btn.setIconSize(QSize(14, 14))
         self.lang_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -66,12 +67,12 @@ class LoginDialog(AnimatedDialog):
         brand_row = QHBoxLayout()
         brand_row.setSpacing(12)
         emblem = QLabel()
-        emblem.setFixedSize(42, 42)
+        emblem.setFixedSize(44, 44)
         emblem.setAlignment(Qt.AlignmentFlag.AlignCenter)
         emblem.setStyleSheet(
-            "background-color: #214234; border-radius: 10px; border: 1px solid #173025;"
+            "background-color: #F2EAE0; border-radius: 11px; border: 1px solid #E4D7C5;"
         )
-        emblem.setPixmap(fa_pixmap("landmark", color="#F5EFE4", size=19))
+        emblem.setPixmap(fa_pixmap("brand-owl", color="#5B4431", size=24))
 
         title_col = QVBoxLayout()
         title_col.setSpacing(2)
@@ -108,7 +109,7 @@ class LoginDialog(AnimatedDialog):
         )
 
         opts_row = QHBoxLayout()
-        self.show_pw_chk = QCheckBox()
+        self.show_pw_chk = ModernCheckBox()
         self.show_pw_chk.toggled.connect(self._on_toggle_password)
         self.attempts_lbl = QLabel()
         self.attempts_lbl.setObjectName("MutedText")
@@ -117,12 +118,14 @@ class LoginDialog(AnimatedDialog):
         opts_row.addWidget(self.attempts_lbl)
 
         self.error_lbl = QLabel("")
-        self.error_lbl.setStyleSheet("color: #8E2F24; font-size: 12px; font-weight: 700;")
+        self.error_lbl.setStyleSheet("color: #B34B3E; font-size: 12px; font-weight: 700;")
         self.error_lbl.setWordWrap(True)
         self.error_lbl.setVisible(False)
 
         self.login_btn = QPushButton()
         self.login_btn.setObjectName("PrimaryBtn")
+        self.login_btn.setAutoDefault(False)
+        self.login_btn.setDefault(False)
         self.login_btn.setIcon(fa_icon("lock", "#FAF7F0", 13))
         self.login_btn.setIconSize(QSize(14, 14))
         self.login_btn.setMinimumHeight(40)

@@ -24,10 +24,12 @@ from src.gui.animations import AnimatedDialog
 from src.gui.i18n import gt, gval
 from src.gui.icons import fa_icon, serif_font
 from src.gui.theme import (
+    TableSelectionBar,
     add_menu_action,
     ask_confirm,
     attach_context_menu,
     btn_label,
+    enable_checkbox_column,
     make_item,
     make_table,
     show_error,
@@ -94,6 +96,7 @@ class StaffFormDialog(AnimatedDialog):
             hint = QLabel(gt("staff_cascade_hint"))
             hint.setObjectName("MutedText")
             hint.setWordWrap(True)
+            hint.setMinimumHeight(36)
             form.addRow("", hint)
 
         root.addWidget(card)
@@ -101,10 +104,12 @@ class StaffFormDialog(AnimatedDialog):
         btns = QHBoxLayout()
         btns.addStretch()
         cancel_btn = QPushButton(gt("btn_cancel"))
+        cancel_btn.setAutoDefault(False)
         cancel_btn.clicked.connect(self.reject)
 
         save_btn = QPushButton(gt("btn_save"))
         save_btn.setObjectName("PrimaryBtn")
+        save_btn.setDefault(True)
         save_btn.setIcon(fa_icon("check", "#FAF7F0", 13))
         save_btn.clicked.connect(self._on_save)
         btns.addWidget(cancel_btn)
@@ -217,7 +222,7 @@ class StaffTab(QWidget):
         self.btn_add.clicked.connect(self._on_add_staff)
 
         self.btn_edit = QPushButton()
-        self.btn_edit.setIcon(fa_icon("pen-to-square", "#214234", 13))
+        self.btn_edit.setIcon(fa_icon("pen-to-square", "#5B4431", 13))
         self.btn_edit.setIconSize(QSize(14, 14))
         self.btn_edit.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_edit.clicked.connect(self._on_edit_staff)
@@ -273,10 +278,18 @@ class StaffTab(QWidget):
         table_card.setObjectName("Card")
         t_lay = QVBoxLayout(table_card)
         t_lay.setContentsMargins(12, 12, 12, 12)
-        self.table = make_table(5, stretch_cols=(1, 2))
-        self.table.itemSelectionChanged.connect(self._update_preview_card)
-        self.table.itemDoubleClicked.connect(lambda _i: self._on_edit_staff())
+        t_lay.setSpacing(8)
+        self.table = make_table(6, stretch_cols=(2, 3))
+        enable_checkbox_column(self.table)
+        self.table.cellDoubleClicked.connect(self._on_row_double_clicked)
         attach_context_menu(self.table, self._build_context_menu)
+
+        self.sel_bar = TableSelectionBar(self.table)
+        self.sel_bar.selectionChanged.connect(lambda _ids: self._update_preview_card())
+        self.sel_bar.add_bulk_action(
+            "sel_bulk_del", "trash-can", self._on_bulk_delete_staff, "DangerBtn", "#FFFFFF"
+        )
+        t_lay.addWidget(self.sel_bar)
         t_lay.addWidget(self.table, 1)
 
         self.preview_card = QFrame()
@@ -292,12 +305,12 @@ class StaffTab(QWidget):
 
         self.p_id_badge = QLabel("—")
         self.p_id_badge.setFont(serif_font(22, QFont.Weight.Bold))
-        self.p_id_badge.setStyleSheet("color: #875A19;")
+        self.p_id_badge.setStyleSheet("color: #5B4431;")
 
         self.p_formula_lbl = QLabel("")
         self.p_formula_lbl.setStyleSheet(
-            "background-color: #F6ECDA; color: #6E4A14; border: 1px solid #DEC292; "
-            "border-radius: 6px; padding: 5px 8px; font-size: 11px; font-weight: 600;"
+            "background-color: #F5EFE6; color: #5B4431; border: 1px solid #E4D7C5; "
+            "border-radius: 8px; padding: 6px 9px; font-size: 11px; font-weight: 600;"
         )
         self.p_formula_lbl.setWordWrap(True)
 
@@ -337,9 +350,9 @@ class StaffTab(QWidget):
         root.addWidget(splitter, 1)
 
     def _build_context_menu(self, menu: QMenu) -> None:
-        add_menu_action(menu, gt("staff_btn_edit"), fa_icon("pen-to-square", "#214234", 13), self._on_edit_staff)
+        add_menu_action(menu, gt("staff_btn_edit"), fa_icon("pen-to-square", "#5B4431", 13), self._on_edit_staff)
         menu.addSeparator()
-        add_menu_action(menu, gt("staff_btn_del"), fa_icon("trash-can", "#8E2F24", 13), self._on_delete_staff)
+        add_menu_action(menu, gt("staff_btn_del"), fa_icon("trash-can", "#B34B3E", 13), self._on_delete_staff)
 
     def retranslate_ui(self) -> None:
         self._updating_filters = True
@@ -365,6 +378,7 @@ class StaffTab(QWidget):
 
         self.table.setHorizontalHeaderLabels(
             [
+                "",
                 gt("col_id"),
                 gt("col_name"),
                 gt("col_email"),
@@ -372,6 +386,7 @@ class StaffTab(QWidget):
                 gt("col_hire"),
             ]
         )
+        self.sel_bar.retranslate_ui()
         self._updating_filters = False
         self.refresh_data()
 
@@ -396,57 +411,66 @@ class StaffTab(QWidget):
 
             self.table.setSortingEnabled(False)
             self.table.setRowCount(len(rows))
+            self.sel_bar.clear_rows()
             for idx, r in enumerate(rows):
                 sid = int(r["staff_id"])
+                self.sel_bar.attach_row_checkbox(idx, sid)
                 self.table.setItem(
                     idx,
-                    0,
+                    1,
                     make_item(f"#{sid}", Qt.AlignmentFlag.AlignCenter, bold=True, user_data=sid),
                 )
-                self.table.setItem(idx, 1, make_item(r["full_name"], bold=True, serif=True))
-                self.table.setItem(idx, 2, make_item(r["email"]))
+                self.table.setItem(idx, 2, make_item(r["full_name"], bold=True, serif=True))
+                self.table.setItem(idx, 3, make_item(r["email"]))
                 self.table.setItem(
                     idx,
-                    3,
+                    4,
                     make_item(
                         gval(r["role"]),
                         Qt.AlignmentFlag.AlignCenter,
                         bold=True,
-                        color_hex="#214234",
+                        color_hex="#5B4431",
                     ),
                 )
                 self.table.setItem(
                     idx,
-                    4,
+                    5,
                     make_item(r["hire_date"], Qt.AlignmentFlag.AlignCenter),
                 )
             self.table.setSortingEnabled(True)
-            self.table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
-
-            if rows and self.table.currentRow() < 0:
-                self.table.selectRow(0)
+            self.table.sortByColumn(1, Qt.SortOrder.AscendingOrder)
             self._update_preview_card()
         except (ValueError, DatabaseError) as err:
             show_error(self, gt("err_db_title"), str(err))
 
-    def _current_staff_row(self) -> dict | None:
-        row = self.table.currentRow()
-        if row < 0:
+    def _on_row_double_clicked(self, row: int, _col: int) -> None:
+        self.sel_bar.select_only_row(row)
+        self._on_edit_staff()
+
+    def _active_staff_row(self) -> dict | None:
+        sid = self.sel_bar.active_id()
+        if sid is None:
             return None
-        item = self.table.item(row, 0)
-        if item is None:
-            return None
-        sid = int(item.data(Qt.ItemDataRole.UserRole))
         return self._rows_cache.get(sid) or queries.get_staff_by_id(sid)
 
-    def _selected_staff_required(self) -> dict | None:
-        s = self._current_staff_row()
-        if s is None:
-            show_warning(self, gt("sel_required_t"), gt("sel_required_m"))
-        return s
+    def _on_bulk_delete_staff(self, ids: list[int]) -> None:
+        if not ids:
+            return
+        if not ask_confirm(self, gt("staff_del_t"), f"{gt('sel_bulk_del')} ({len(ids)})?"):
+            return
+        ok, fail = 0, 0
+        for sid in ids:
+            try:
+                queries.delete_staff(sid)
+                ok += 1
+            except DatabaseError:
+                fail += 1
+        self.global_refresh_cb()
+        msg = gt("sel_bulk_partial_m", ok=ok, fail=fail) if fail else gt("sel_bulk_done_m", ok=ok)
+        show_info(self, gt("sel_bulk_done_t"), msg)
 
     def _update_preview_card(self) -> None:
-        s = self._current_staff_row()
+        s = self._active_staff_row()
         has_sel = s is not None
         self.p_formula_lbl.setVisible(has_sel)
         self.p_name_lbl.setVisible(has_sel)
@@ -474,7 +498,10 @@ class StaffTab(QWidget):
             self.global_refresh_cb()
 
     def _on_edit_staff(self) -> None:
-        s = self._selected_staff_required()
+        sid = self.sel_bar.require_single_id(self)
+        if sid is None:
+            return
+        s = self._rows_cache.get(sid) or queries.get_staff_by_id(sid)
         if s is None:
             return
         dlg = StaffFormDialog(staff=s, parent=self)
@@ -482,7 +509,14 @@ class StaffTab(QWidget):
             self.global_refresh_cb()
 
     def _on_delete_staff(self) -> None:
-        s = self._selected_staff_required()
+        ids = self.sel_bar.require_ids(self)
+        if not ids:
+            return
+        if len(ids) > 1:
+            self._on_bulk_delete_staff(ids)
+            return
+        sid = ids[0]
+        s = self._rows_cache.get(sid) or queries.get_staff_by_id(sid)
         if s is None:
             return
         if not ask_confirm(

@@ -1,4 +1,4 @@
-# Athenaeum - Library Management System
+# LAU Dormitory System
 
 A desktop library management application built with **Python 3**, **PySide6 (Qt 6)** and **SQLite 3**. It covers the daily work of a university library: cataloging books, registering readers, issuing and returning loans, handling reservations and late fines, managing staff, and producing summary reports.
 
@@ -14,7 +14,7 @@ Developed for COMP337 Database Management Systems, European University of Lefke,
 - **Holds & Fines:** place, update, cancel reservations; mark fines paid or waived; one-click overdue synchronization.
 - **Staff (manager role):** staff directory with role-coded IDs (`YYRNNN`).
 - **Reports:** four summary reports (category inventory, membership and fines, staff workload, most borrowed titles) with charts, query viewer and PDF / CSV export.
-- **Interface:** collapsible animated sidebar (`Ctrl+B`), English / Turkish switching (`Ctrl+L`), right-click row actions, keyboard navigation (`Ctrl+1..7`, `F5`).
+- **Interface:** hover-expanding overlay sidebar (`Ctrl+B`), unified checkbox table selection (`Select All`, `Clear Selection`, bulk actions), English / Turkish switching (`Ctrl+L`), right-click row actions, keyboard navigation (`Ctrl+1..5`, `F5`).
 - **Data safety:** parameterized SQL everywhere, foreign keys enforced, every write runs in a transaction with rollback on error, Turkish and German letters searched case-insensitively.
 
 ## Getting Started
@@ -32,10 +32,10 @@ On first launch `library.db` is created and filled with sample data from `sql/`.
 
 ### Default accounts
 
-| Role | Username | Password | Access |
+| Portal / Role | Username | Password | Dedicated Screen & Access |
 | :--- | :---: | :---: | :--- |
-| Circulation Desk | `admin` | `admin` | Overview, catalog, members, loans, holds and fines, reports |
-| Manager | `manager` | `manager` | Everything above plus the staff directory |
+| Circulation Desk (`admin`) | `admin` | `admin` | Daily operations workspace: Overview, Book Catalog, Member Registry, Loans & Returns, Holds & Fines |
+| Manager Portal (`manager`) | `manager` | `manager` | Dedicated executive workspace: Executive Overview (KPIs & staff/tier leaderboards), Staff Directory, Analytics & Reports, Fines & Holds Oversight (with fine waivers), and Restore Default Data |
 
 ## Tests
 
@@ -43,7 +43,7 @@ On first launch `library.db` is created and filled with sample data from `sql/`.
 python -m unittest discover tests -p "test_*.py" -v
 ```
 
-The suite runs against a temporary database and covers CRUD, ID regeneration, circulation and fines, UTF-8 search, SQL injection resistance, reports, constraint violations, and the GUI (tab navigation, sidebar, language toggle).
+The 12-test `unittest` and `PySide6.QtTest` suite runs against an isolated temporary database and covers `CHECK` constraints and transaction rollback, CRUD, cascading `YYTNNN` / `YYRNNN` IDs, atomic circulation and fines, UTF-8 search and SQL injection resistance, `GROUP BY` reports, simulated mouse/keyboard interactions on login and table checkboxes (including sorting stability and bulk actions), modal CRUD dialogs, and both distinct role portals.
 
 ## Project Structure
 
